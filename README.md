@@ -5,17 +5,52 @@ de cambios. Multi-usuario, con suscripción paga vía Mercado Pago.
 
 Producción: https://competitorwatch-production.up.railway.app
 
+## Modelo de datos
+
+Dos niveles: **competidor** (negocio) → **productos** (páginas monitoreadas).
+El historial de precios (`snapshots`) cuelga de cada producto. `usage_events`
+registra el consumo por usuario (análisis, auto-updates, PDFs) para métricas y
+para hacer cumplir los límites del plan.
+
+## Planes y límites
+
+Definidos **solo** en `config.PLANS` (fuente única, no hay números repetidos):
+
+| Plan | Precio | Competidores | Productos | Análisis | Auto-update | PDF/mes | Activo |
+|---|---|---|---|---|---|---|---|
+| Gratis | $0 | 1 | 3 | 3 (total) | no | 0 | sí |
+| Starter | $9/mes | 5 | 25 | sin tope | diario | 4 | sí |
+| Growth | $29/mes | 15 | 100 | sin tope | diario | 15 | **no** (futuro) |
+| Pro | $49/mes | 40 | 300 | sin tope | diario | 50 | **no** (futuro) |
+
+Los límites se validan en **backend** (`plan_limits.py`), no solo en la UI.
+Growth y Pro tienen `purchasable: False` — `/subscribe` los rechaza hasta que
+se activen. La generación de PDF está deshabilitada (botón "próximamente"),
+pero el cupo mensual ya se cuenta.
+
 ## Arquitectura
 
-- **Flask** (`app.py`) — rutas web, sesiones, formularios.
-- **`db.py`** — capa de base de datos: usa **Postgres** si hay `DATABASE_URL`
-  seteada, si no cae a **SQLite** local (solo para desarrollo).
+- **Flask** (`app.py`) — rutas web, sesiones, formularios, validación de límites.
+- **`config.py`** — **fuente única** de planes, precios y límites.
+- **`plan_limits.py`** — registro de consumo y validaciones de límite por plan.
+- **`accounts.py`** — normalización de email (anti trials duplicados).
+- **`db.py`** — capa de base de datos: usa **Postgres** si hay `DATABASE_URL`,
+  si no cae a **SQLite** local (solo para desarrollo).
 - **`scraper.py`** — descarga una URL y extrae un valor por selector CSS.
   Incluye guard anti-SSRF (bloquea localhost/IPs privadas).
-- **`scheduler.py`** — chequea todos los competidores cada 6hs en background
-  (APScheduler) y dispara alertas por email en cambios de precio (planes pagos).
+- **`scheduler.py`** — actualización automática **1 vez por día**, solo para
+  productos de usuarios cuyo plan incluye `daily_auto_update`. Dispara alertas
+  por email en cambios de precio.
 - **`billing.py`** — suscripciones recurrentes con Mercado Pago (Preapproval API).
 - **`alerts.py`** — envío de emails vía Resend.
+
+## Moneda (importante)
+
+Los precios de los planes están en **USD** (`price_usd`). `MP_CURRENCY` define
+la moneda con que Mercado Pago cobra (default `USD`). Si tu cuenta de MP cobra
+en ARS, seteá `MP_CURRENCY=ARS` y ajustá `price_usd` al monto en pesos que
+quieras cobrar — MP no convierte USD→ARS automáticamente. Este punto queda
+pendiente de definición comercial antes de cobrar a clientes reales.
 
 ## Desarrollo local
 
@@ -36,8 +71,10 @@ sobreviven un reinicio — normal en dev, **nunca aceptable en producción**).
 | `DATABASE_URL` | Sí (prod) | Conexión Postgres. Railway la inyecta al referenciar `${{Postgres.DATABASE_URL}}`. |
 | `BASE_URL` | Sí (prod) | URL pública de la app (usada en el `back_url` de Mercado Pago). |
 | `MP_ACCESS_TOKEN` | Sí (prod) | Access Token de Mercado Pago (test o producción). |
+| `MP_CURRENCY` | No | Moneda de cobro en MP. Default `USD`. Ver sección "Moneda". |
 | `ADMIN_TOKEN` | Sí (prod) | Protege `/admin/backup`. Vacío = endpoint desactivado. |
-| `RESEND_API_KEY` | No | Envío de alertas por email (plan Pro/Business). |
+| `COST_PER_ANALYSIS_USD` | No | Costo estimado por análisis, para métricas. Default `0.0002`. |
+| `RESEND_API_KEY` | No | Envío de alertas por email (planes pagos). |
 | `ALERT_FROM_EMAIL` | No | Remitente de las alertas. Default: `onboarding@resend.dev`. |
 | `SQLITE_PATH` | No | Solo dev. Default: `app.db`. |
 
@@ -49,8 +86,30 @@ python -m pytest test_app.py -v
 ```
 
 Corren contra un SQLite temporal, no tocan Postgres ni producción. Cubren:
-signup/login, aislamiento de datos entre usuarios, límite del plan trial,
-protección del endpoint de backup, y el guard anti-SSRF del scraper.
+signup, plan free por defecto, límites de análisis/competidores/productos por
+plan, activación y cancelación de suscripción vía webhook, evasión de límites
+(gmail +tag, requests directos), aislamiento entre usuarios y protección del
+endpoint de backup.
+
+## Migración de esquema (etapa Starter)
+
+Esta etapa cambia el modelo a dos niveles (competidor → productos) y agrega
+`usage_events` + columnas nuevas en `users`. Como la base de prod está vacía,
+la migración es un corte limpio:
+
+1. `db.drop_all_if_empty()` borra las tablas viejas **solo si están vacías**
+   (se niega si hay datos reales) y `init_db()` recrea el esquema nuevo.
+2. Correr una vez contra Postgres antes/durante el cutover:
+   `python -c "import db; print('migrado' if db.drop_all_if_empty() else 'HAY DATOS, abortado'); db.init_db()"`
+3. Si hay datos reales, `drop_all_if_empty()` devuelve `False` y no toca nada:
+   en ese caso hay que escribir una migración de transformación (ALTER + copia)
+   en vez del corte limpio.
+
+**Rollback de esta etapa**: `git revert` del merge, redeploy del commit previo.
+El esquema nuevo es un superconjunto compatible con el viejo salvo `snapshots`
+(pasa de `competitor_id` a `product_id`); como no hay datos productivos, el
+rollback no pierde nada. Si ya hubiera datos, exportar con `/admin/backup`
+antes de revertir.
 
 ## Despliegue (Railway)
 

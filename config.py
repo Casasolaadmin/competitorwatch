@@ -32,11 +32,84 @@ SQLITE_PATH = os.getenv("SQLITE_PATH", "app.db")
 #    (usá el de PRUEBA/test mientras desarrollás, el de producción cuando cobres de verdad)
 MP_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN", "PEGA_TU_ACCESS_TOKEN_ACA")
 
-# Precios de los planes pagos (en la moneda de tu cuenta MP, ej ARS o USD)
-PLAN_PRICES = {
-    "pro": 49.0,
-    "business": 149.0,
+# Moneda con la que Mercado Pago cobra la suscripción. Los precios de los
+# planes están expresados en USD (price_usd). Si tu cuenta de MP cobra en ARS,
+# seteá MP_CURRENCY=ARS y ajustá price_usd al monto en pesos que quieras cobrar
+# (MP no convierte USD->ARS solo). Ver README, sección "Moneda".
+MP_CURRENCY = os.getenv("MP_CURRENCY", "USD")
+
+# --- Planes, precios y límites (FUENTE ÚNICA) ---
+# Todos los límites del producto se leen de acá. No repetir números sueltos
+# en el resto del código: si un límite cambia, cambia solo en este diccionario.
+#
+# Campos por plan:
+#   name              -> nombre visible
+#   price_usd         -> precio mensual en USD (0 = gratis)
+#   purchasable       -> True si se puede suscribir hoy (los futuros van en False)
+#   max_competitors   -> tope de competidores (negocios)
+#   max_products      -> tope de productos monitoreados (páginas), en total
+#   max_analyses_total-> tope de análisis manuales de por vida (None = sin tope)
+#   daily_auto_update -> si el scheduler lo actualiza automáticamente 1 vez/día
+#   monthly_pdf       -> reportes PDF por mes (la generación puede estar off)
+PLANS = {
+    "free": {
+        "name": "Gratis",
+        "price_usd": 0,
+        "purchasable": False,
+        "max_competitors": 1,
+        "max_products": 3,
+        "max_analyses_total": 3,
+        "daily_auto_update": False,
+        "monthly_pdf": 0,
+    },
+    "starter": {
+        "name": "Starter",
+        "price_usd": 9,
+        "purchasable": True,
+        "max_competitors": 5,
+        "max_products": 25,
+        "max_analyses_total": None,
+        "daily_auto_update": True,
+        "monthly_pdf": 4,
+    },
+    # --- Planes futuros: estructura lista, NO activos (purchasable=False) ---
+    "growth": {
+        "name": "Growth",
+        "price_usd": 29,
+        "purchasable": False,
+        "max_competitors": 15,
+        "max_products": 100,
+        "max_analyses_total": None,
+        "daily_auto_update": True,
+        "monthly_pdf": 15,
+    },
+    "pro": {
+        "name": "Pro",
+        "price_usd": 49,
+        "purchasable": False,
+        "max_competitors": 40,
+        "max_products": 300,
+        "max_analyses_total": None,
+        "daily_auto_update": True,
+        "monthly_pdf": 50,
+    },
 }
+
+DEFAULT_PLAN = "free"
+
+
+def get_plan(plan_key: str) -> dict:
+    """Devuelve la config del plan; cae a DEFAULT_PLAN si el valor es desconocido."""
+    return PLANS.get(plan_key, PLANS[DEFAULT_PLAN])
+
+
+def purchasable_plans() -> dict:
+    """Planes que se pueden comprar hoy (para /subscribe y la landing)."""
+    return {k: v for k, v in PLANS.items() if v["purchasable"]}
+
+# --- Costo de infraestructura (para estimar costo por usuario y márgenes) ---
+# Valores aproximados, editables. Ver README para el cálculo de unit economics.
+COST_PER_ANALYSIS_USD = float(os.getenv("COST_PER_ANALYSIS_USD", "0.0002"))
 
 # --- Backup administrativo ---
 # Vacío por defecto = el endpoint /admin/backup queda desactivado (fail closed).

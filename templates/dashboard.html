@@ -1,16 +1,37 @@
 {% extends "base.html" %}
 {% block content %}
-<h2>Tu dashboard</h2>
-<p class="muted">Plan actual: <strong>{{ user['plan'] }}</strong></p>
+<h2>Tu panel</h2>
 
-{% if user['plan'] == 'trial' %}
 <div class="card">
-  <h3>Mejorá tu plan</h3>
-  <div class="row">
-    <a href="{{ url_for('subscribe', plan='pro') }}"><button>Pasar a Pro ($49/mes)</button></a>
-    <a href="{{ url_for('subscribe', plan='business') }}"><button>Pasar a Business ($149/mes)</button></a>
+  <div class="row" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <div>
+      Plan actual: <strong>{{ summary.plan_name }}</strong>
+      <p class="muted" style="margin:0.3rem 0 0;">
+        Competidores: {{ summary.competitors }}/{{ summary.max_competitors }} ·
+        Productos: {{ summary.products }}/{{ summary.max_products }}
+        {% if summary.max_analyses is not none %}
+          · Análisis restantes: <strong>{{ summary.analyses_left }}</strong>
+        {% else %}
+          · Análisis sin límite
+        {% endif %}
+      </p>
+    </div>
+    {% if summary.daily_auto_update %}
+      <span class="muted">✓ Actualización diaria activa</span>
+    {% endif %}
   </div>
-  <p class="muted">Pago recurrente vía Mercado Pago.</p>
+</div>
+
+{% if summary.plan_key == 'free' %}
+<div class="card">
+  <h3>Pasá a Starter y desbloqueá todo</h3>
+  <p class="muted">Análisis sin límite, actualización diaria automática, hasta 25 productos y 5 competidores.</p>
+  <div class="row">
+    {% for key, plan in purchasable.items() %}
+      <a href="{{ url_for('subscribe', plan=key) }}"><button>Pasar a {{ plan.name }} (${{ plan.price_usd }}/mes)</button></a>
+    {% endfor %}
+  </div>
+  <p class="muted">Pago mensual vía Mercado Pago. Cancelás cuando quieras.</p>
 </div>
 {% endif %}
 
@@ -18,42 +39,79 @@
   <h3>Agregar competidor</h3>
   <form method="post" action="{{ url_for('add_competitor') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="text" name="name" placeholder="Nombre (ej: Competidor X - Plan Pro)" required>
-    <input type="url" name="url" placeholder="URL de la pricing page" required>
-    <input type="text" name="selector" placeholder="Selector CSS del precio (ej: .price-tag)" required>
-    <button type="submit">Agregar</button>
+    <input type="text" name="name" placeholder="Nombre del competidor (ej: Tienda X)" required>
+    <input type="url" name="url" placeholder="Sitio del competidor (ej: https://tiendax.com)" required>
+    <button type="submit">Agregar competidor</button>
   </form>
-  <p class="muted">Tip: clic derecho sobre el precio en la web del competidor → Inspeccionar → copiá la clase CSS.</p>
 </div>
 
 {% for item in data %}
   <div class="card">
-    <div class="row" style="justify-content:space-between;">
+    <div class="row" style="justify-content:space-between; align-items:flex-start;">
       <div>
         <strong>{{ item.competitor['name'] }}</strong><br>
         <a class="muted" href="{{ item.competitor['url'] }}" target="_blank">{{ item.competitor['url'] }}</a>
       </div>
-      <div class="row">
-        <form method="post" action="{{ url_for('check_now', competitor_id=item.competitor['id']) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit">Chequear ahora</button>
-        </form>
-        <form method="post" action="{{ url_for('delete_competitor', competitor_id=item.competitor['id']) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn-danger">Borrar</button>
-        </form>
-      </div>
+      <form method="post" action="{{ url_for('delete_competitor', competitor_id=item.competitor['id']) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-danger">Borrar</button>
+      </form>
     </div>
-    {% if item.snapshots %}
-      <table>
-        <tr><th>Fecha</th><th>Valor</th></tr>
-        {% for s in item.snapshots %}
-          <tr><td>{{ s['checked_at'][:16] }}</td><td>{{ s['value'] or '—' }}</td></tr>
-        {% endfor %}
-      </table>
-    {% else %}
-      <p class="muted">Sin chequeos todavía. Hacé clic en "Chequear ahora".</p>
-    {% endif %}
+
+    {% for pr in item.products %}
+      <div style="border-top:1px solid var(--border); margin-top:1rem; padding-top:1rem;">
+        <div class="row" style="justify-content:space-between; align-items:flex-start;">
+          <div>
+            <strong>{{ pr.product['name'] }}</strong><br>
+            <a class="muted" href="{{ pr.product['url'] }}" target="_blank">{{ pr.product['url'] }}</a>
+          </div>
+          <div class="row">
+            <form method="post" action="{{ url_for('analyze_product', product_id=pr.product['id']) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">Analizar</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_product', product_id=pr.product['id']) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-danger">Quitar</button>
+            </form>
+          </div>
+        </div>
+        {% if pr.snapshots %}
+          <table>
+            <tr><th>Fecha</th><th>Precio detectado</th></tr>
+            {% for s in pr.snapshots %}
+              <tr><td>{{ s['checked_at'][:16] }}</td><td>{{ s['value'] or '—' }}</td></tr>
+            {% endfor %}
+          </table>
+        {% else %}
+          <p class="muted">Sin análisis todavía. Tocá "Analizar".</p>
+        {% endif %}
+      </div>
+    {% endfor %}
+
+    <div style="border-top:1px solid var(--border); margin-top:1rem; padding-top:1rem;">
+      <form method="post" action="{{ url_for('add_product') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="competitor_id" value="{{ item.competitor['id'] }}">
+        <input type="text" name="name" placeholder="Nombre del producto (ej: Zapatilla Modelo A)" required>
+        <input type="url" name="url" placeholder="Link de la página del producto" required>
+        <input type="text" name="selector" placeholder="Dónde está el precio (selector CSS, ej: .price)" required>
+        <button type="submit">Agregar producto</button>
+      </form>
+      <p class="muted">¿No sabés el selector? Clic derecho sobre el precio en la página → Inspeccionar → copiá la clase.</p>
+    </div>
   </div>
 {% endfor %}
+
+<div class="card">
+  <h3>Reportes PDF</h3>
+  <p class="muted">
+    {% if summary.max_pdf %}
+      Tu plan incluye {{ summary.max_pdf }} reportes por mes ({{ summary.pdf_used }} usados).
+    {% else %}
+      Los reportes PDF están disponibles en los planes pagos.
+    {% endif %}
+  </p>
+  <button disabled title="Disponible en la próxima versión">Generar PDF (próximamente)</button>
+</div>
 {% endblock %}
