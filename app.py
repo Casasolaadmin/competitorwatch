@@ -18,6 +18,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import config
 from scraper import fetch_value
 import billing
+from scheduler import start_scheduler
 
 DB_PATH = "app.db"
 
@@ -265,6 +266,10 @@ def delete_competitor(competitor_id):
 
 
 init_db()
+
+if os.getenv("WERKZEUG_RUN_MAIN") != "true":
+    # Evita duplicar el scheduler con el reloader de debug de Flask.
+    start_scheduler()
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
