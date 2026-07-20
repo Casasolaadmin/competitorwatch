@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Ejemplo - Producto MercadoLibre",
+    "url": "https://www.mercadolibre.com.ar/producto-ejemplo",
+    "selector": ".andes-money-amount__fraction",
+    "check_interval": 300
+  },
+  {
+    "name": "Ejemplo - Stock en tienda X",
+    "url": "https://ejemplo.com/producto",
+    "selector": ".stock-status",
+    "check_interval": 600
+  }
+]

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hero">
+  <h1>Vigilá los precios de tu competencia, 24/7</h1>
+  <p class="muted">Cargá las pricing pages de tus competidores y te avisamos apenas cambian los planes o precios. Pensado para empresas SaaS y equipos de producto.</p>
+  {% if not user %}
+    <a href="{{ url_for('signup') }}"><button>Empezar gratis</button></a>
+  {% else %}
+    <a href="{{ url_for('dashboard') }}"><button>Ir al dashboard</button></a>
+  {% endif %}
+</div>
+
+<div class="plans">
+  <div class="plan">
+    <h3>Trial</h3>
+    <div class="price">$0</div>
+    <p class="muted">Hasta 3 competidores</p>
+  </div>
+  <div class="plan">
+    <h3>Pro</h3>
+    <div class="price">$49<span class="muted">/mes</span></div>
+    <p class="muted">Competidores ilimitados, alertas por email</p>
+  </div>
+  <div class="plan">
+    <h3>Business</h3>
+    <div class="price">$149<span class="muted">/mes</span></div>
+    <p class="muted">Multi-usuario, API, soporte prioritario</p>
+  </div>
+</div>
+{% endblock %}
