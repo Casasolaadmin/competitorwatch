@@ -16,6 +16,17 @@ PLAN_PRICES = {
     "business": 149.0,
 }
 
+# --- Backup administrativo ---
+# Vacío por defecto = el endpoint /admin/backup queda desactivado (fail closed).
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
+
+# --- Configuración de email (Resend) ---
+# 1. Creá cuenta gratis en https://resend.com
+# 2. API Keys → Create API Key → copiá el valor (empieza con "re_")
+# 3. Verificá un dominio propio, o usá el remitente de prueba "onboarding@resend.dev"
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "PEGA_TU_RESEND_KEY_ACA")
+ALERT_FROM_EMAIL = os.getenv("ALERT_FROM_EMAIL", "onboarding@resend.dev")
+
 # --- Configuración de Telegram ---
 # 1. Hablá con @BotFather en Telegram, creá un bot con /newbot
 # 2. Te da un TOKEN, pegalo acá (o mejor, seteá la variable de entorno)

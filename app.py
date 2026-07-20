@@ -195,6 +195,30 @@ def check_now(competitor_id):
     return redirect(url_for("dashboard"))
 
 
+@app.route("/admin/backup")
+def admin_backup():
+    """Dump completo de la base en JSON, protegido por token. Fail-closed:
+    si ADMIN_TOKEN no está seteado o no coincide, no devuelve nada."""
+    token = request.args.get("token", "")
+    if not config.ADMIN_TOKEN or token != config.ADMIN_TOKEN:
+        return {"error": "unauthorized"}, 403
+    db = get_db()
+    users = [dict(r) for r in db.execute("SELECT * FROM users").fetchall()]
+    competitors = [dict(r) for r in db.execute("SELECT * FROM competitors").fetchall()]
+    snapshots = [dict(r) for r in db.execute("SELECT * FROM snapshots").fetchall()]
+    return {
+        "generated_at": datetime.now().isoformat(),
+        "counts": {
+            "users": len(users),
+            "competitors": len(competitors),
+            "snapshots": len(snapshots),
+        },
+        "users": users,
+        "competitors": competitors,
+        "snapshots": snapshots,
+    }
+
+
 @app.route("/subscribe/<plan>")
 def subscribe(plan):
     user = current_user()
