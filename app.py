@@ -8,71 +8,26 @@ usuario ve un dashboard con los cambios de precio. Signup con plan pago
 """
 
 import os
-import sqlite3
-from contextlib import closing
 from datetime import datetime
 
-from flask import Flask, g, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask_wtf import CSRFProtect
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from werkzeug.security import generate_password_hash, check_password_hash
 
 import config
 from scraper import fetch_value
 import billing
 from scheduler import start_scheduler
-
-DB_PATH = "app.db"
+from db import get_db, close_db, init_db
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+app.teardown_appcontext(close_db)
 
-
-def get_db():
-    if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
-        g.db.row_factory = sqlite3.Row
-    return g.db
-
-
-@app.teardown_appcontext
-def close_db(exc):
-    db = g.pop("db", None)
-    if db is not None:
-        db.close()
-
-
-def init_db():
-    with closing(sqlite3.connect(DB_PATH)) as db:
-        db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                email TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                plan TEXT NOT NULL DEFAULT 'trial',
-                mp_preapproval_id TEXT,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS competitors (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                name TEXT NOT NULL,
-                url TEXT NOT NULL,
-                selector TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id)
-            );
-
-            CREATE TABLE IF NOT EXISTS snapshots (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                competitor_id INTEGER NOT NULL,
-                value TEXT,
-                checked_at TEXT NOT NULL,
-                FOREIGN KEY (competitor_id) REFERENCES competitors(id)
-            );
-            """
-        )
-        db.commit()
+csrf = CSRFProtect(app)
+limiter = Limiter(get_remote_address, app=app, storage_uri="memory://")
 
 
 def current_user():
@@ -110,6 +65,7 @@ def signup():
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute", methods=["POST"])
 def login():
     if request.method == "POST":
         email = request.form["email"].strip().lower()
@@ -177,6 +133,7 @@ def add_competitor():
 
 
 @app.route("/competitors/<int:competitor_id>/check", methods=["POST"])
+@limiter.limit("20 per minute")
 def check_now(competitor_id):
     user = current_user()
     if not user:
@@ -244,6 +201,7 @@ def subscribe(plan):
 
 
 @app.route("/webhook/mercadopago", methods=["POST"])
+@csrf.exempt
 def mercadopago_webhook():
     """Mercado Pago llama acá cuando una suscripción cambia de estado
     (autorizada, cancelada, etc). Actualizamos el plan del usuario."""

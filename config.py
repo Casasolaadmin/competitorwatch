@@ -1,8 +1,30 @@
 import os
+import secrets
+import logging
+
+log = logging.getLogger(__name__)
 
 # --- Configuración de la app web ---
-SECRET_KEY = os.getenv("SECRET_KEY", "cambiar-esto-en-produccion")
+# Si no hay SECRET_KEY en el entorno, se genera una aleatoria por proceso en
+# vez de usar un valor fijo conocido. Costo: las sesiones no sobreviven un
+# reinicio del proceso sin SECRET_KEY seteada (aceptable en dev, NUNCA en
+# producción — ahí la variable de entorno tiene que estar sí o sí).
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    SECRET_KEY = secrets.token_hex(32)
+    log.warning(
+        "SECRET_KEY no seteada: se generó una aleatoria temporal. "
+        "Las sesiones no sobrevivirán un reinicio. Seteá SECRET_KEY en producción."
+    )
+
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5000")
+
+# --- Base de datos ---
+# Si DATABASE_URL está seteada (Railway la inyecta al conectar el plugin de
+# Postgres), se usa Postgres. Si no, SQLite local en SQLITE_PATH (solo para
+# desarrollo — en Railway sin volumen el archivo se borra en cada deploy).
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+SQLITE_PATH = os.getenv("SQLITE_PATH", "app.db")
 
 # --- Configuración de Mercado Pago ---
 # 1. Entrá a https://www.mercadopago.com.ar/developers/panel

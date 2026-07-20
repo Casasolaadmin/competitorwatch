@@ -1,61 +1,104 @@
-# Price/Stock Tracker Bot
+# CompetitorWatch
 
-Bot que monitorea páginas web (precios, stock, disponibilidad) y avisa por
-Telegram cuando algo cambia. Listo para ofrecer como servicio freelance.
+SaaS que vigila las pricing pages de tus competidores y guarda un historial
+de cambios. Multi-usuario, con suscripción paga vía Mercado Pago.
 
-## Setup rápido (5 minutos)
+Producción: https://competitorwatch-production.up.railway.app
+
+## Arquitectura
+
+- **Flask** (`app.py`) — rutas web, sesiones, formularios.
+- **`db.py`** — capa de base de datos: usa **Postgres** si hay `DATABASE_URL`
+  seteada, si no cae a **SQLite** local (solo para desarrollo).
+- **`scraper.py`** — descarga una URL y extrae un valor por selector CSS.
+  Incluye guard anti-SSRF (bloquea localhost/IPs privadas).
+- **`scheduler.py`** — chequea todos los competidores cada 6hs en background
+  (APScheduler) y dispara alertas por email en cambios de precio (planes pagos).
+- **`billing.py`** — suscripciones recurrentes con Mercado Pago (Preapproval API).
+- **`alerts.py`** — envío de emails vía Resend.
+
+## Desarrollo local
 
 ```bash
 pip install -r requirements.txt
+python app.py
 ```
 
-1. Creá un bot en Telegram hablando con **@BotFather** → `/newbot` → copiá el token.
-2. Mandale un mensaje a tu bot nuevo (cualquier cosa).
-3. Conseguí tu `chat_id` visitando en el navegador:
-   `https://api.telegram.org/bot<TU_TOKEN>/getUpdates`
-   y buscando `"chat":{"id": ...}`
-4. Seteá las variables de entorno (o editá `config.py` directamente):
-   ```bash
-   export TELEGRAM_TOKEN="123456:ABC-tu-token"
-   export CHAT_ID="123456789"
-   ```
-5. Editá `targets.json` con las URLs y selectores CSS que querés trackear.
-6. Corré:
-   ```bash
-   python bot.py
-   ```
+Sin `DATABASE_URL` seteada, usa SQLite (`app.db`, se crea solo). Sin
+`SECRET_KEY` seteada, genera una aleatoria por proceso (las sesiones no
+sobreviven un reinicio — normal en dev, **nunca aceptable en producción**).
 
-## Cómo encontrar el selector CSS de un producto
+## Variables de entorno
 
-1. Abrí la página del producto en Chrome.
-2. Clic derecho sobre el precio/stock → "Inspeccionar".
-3. En el HTML resaltado, copiá la clase CSS más específica (ej: `.price-tag`, `#stock-info`).
-4. Pegala en `selector` dentro de `targets.json`.
+| Variable | Requerida | Descripción |
+|---|---|---|
+| `SECRET_KEY` | Sí (prod) | Clave de sesión Flask. Sin ella, sesiones falsificables/efímeras. |
+| `DATABASE_URL` | Sí (prod) | Conexión Postgres. Railway la inyecta al referenciar `${{Postgres.DATABASE_URL}}`. |
+| `BASE_URL` | Sí (prod) | URL pública de la app (usada en el `back_url` de Mercado Pago). |
+| `MP_ACCESS_TOKEN` | Sí (prod) | Access Token de Mercado Pago (test o producción). |
+| `ADMIN_TOKEN` | Sí (prod) | Protege `/admin/backup`. Vacío = endpoint desactivado. |
+| `RESEND_API_KEY` | No | Envío de alertas por email (plan Pro/Business). |
+| `ALERT_FROM_EMAIL` | No | Remitente de las alertas. Default: `onboarding@resend.dev`. |
+| `SQLITE_PATH` | No | Solo dev. Default: `app.db`. |
 
-## Cómo venderlo como servicio (Workana / Upwork)
+## Pruebas
 
-**Pitch sugerido:**
-> Armo bots personalizados que monitorean precios, stock o disponibilidad
-> de cualquier página web y te avisan al instante por Telegram/WhatsApp
-> cuando cambian. Ideal para: revendedores, compradores de sneakers/tech
-> en drops limitados, dropshippers, o cualquiera que quiera "vigilar"
-> un producto sin revisar manualmente.
+```bash
+pip install -r requirements.txt
+python -m pytest test_app.py -v
+```
 
-**Precio sugerido por proyecto:** USD 30-80 según complejidad (más caro si
-son varios sitios, requiere login, o manejo de anti-bot).
+Corren contra un SQLite temporal, no tocan Postgres ni producción. Cubren:
+signup/login, aislamiento de datos entre usuarios, límite del plan trial,
+protección del endpoint de backup, y el guard anti-SSRF del scraper.
 
-**Upsells:**
-- Deploy 24/7 en un servidor (Railway/Render, gratis o low-cost) — vendible aparte
-- Dashboard web simple para ver el historial
-- Soporte para múltiples usuarios (multi-tenant)
-- Integración con WhatsApp en vez de Telegram
+## Despliegue (Railway)
+
+1. Push a `main` → Railway redeploya solo (`Procfile`: `gunicorn app:app`).
+2. Variables de entorno se cargan en el servicio `competitorwatch` (pestaña
+   Variables), no en el código.
+3. **Importante**: sin `DATABASE_URL` apuntando a Postgres, cada deploy
+   borra los datos (el filesystem del contenedor es efímero). Confirmá que
+   el servicio de Postgres esté conectado antes de cualquier deploy.
+
+## Migración SQLite → Postgres (ya ejecutada, procedimiento documentado)
+
+1. Provisionar el plugin Postgres en el proyecto de Railway (un solo, no
+   duplicar — cada instancia se cobra aparte).
+2. Referenciar `DATABASE_URL=${{Postgres.DATABASE_URL}}` en el servicio de
+   la app (variable, no hardcodear).
+3. `db.py` detecta `DATABASE_URL` y usa Postgres automáticamente — no hace
+   falta tocar el resto del código.
+4. Antes del corte definitivo: sacar un backup vía `/admin/backup?token=...`
+   y guardarlo fuera de Railway.
+5. Redeployar. Verificar que `/admin/backup` muestre los mismos `counts`
+   que el backup previo (o los correctos si había usuarios reales).
+
+## Rollback
+
+Si algo sale mal después de migrar a Postgres:
+
+1. **Revertir el código**: `git revert` del commit de migración, o
+   redeployar el commit anterior con `railway up` apuntando a esa revisión.
+2. **Volver a SQLite**: borrar la variable `DATABASE_URL` del servicio
+   `competitorwatch` (no del servicio Postgres) y redeployar — `db.py` cae
+   a SQLite automáticamente. **Se pierden los datos escritos en Postgres
+   después de la migración** si no se exportan antes con `/admin/backup`.
+3. **Restaurar un backup**: el JSON de `/admin/backup` tiene `users`,
+   `competitors` y `snapshots` completos (incluye password hashes, no
+   contraseñas en texto plano) — se puede reinsertar a mano o con un script
+   corto en la base que corresponda.
+4. El servicio de Postgres en Railway no se borra en un rollback de código:
+   sigue existiendo con los datos que tenía, así que un rollback de la app
+   no pierde nada del lado de la base salvo que se borre el servicio a mano.
 
 ## Notas técnicas
 
-- Algunos sitios (MercadoLibre, Amazon) cambian su HTML seguido — el selector
-  puede necesitar ajuste cada tanto.
-- Para sitios con protección anti-bot fuerte (Cloudflare, etc.) puede hacer
-  falta `selenium` o `playwright` en vez de `requests` — avisale al cliente
-  que eso es un proyecto más grande.
-- Este bot corre en loop infinito con `while True` — para producción real,
-  conviene un cron job o un servicio administrado (systemd, Docker, Railway).
+- El scraper bloquea URLs que resuelvan a IPs privadas/loopback (SSRF guard).
+  Un usuario no puede usar el scraper como proxy hacia la red interna.
+- Rate limiting: 10 intentos de login por minuto, 20 chequeos manuales por
+  minuto (por IP).
+- CSRF: todos los formularios POST requieren `csrf_token`. El webhook de
+  Mercado Pago está exento (lo llama un servidor externo, no un navegador).
+- `bot.py` / `targets.json` son el script standalone original (pre-SaaS),
+  no los usa la app web — quedan como referencia.
