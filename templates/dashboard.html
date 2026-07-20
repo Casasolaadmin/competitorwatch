@@ -17,6 +17,7 @@
 <div class="card">
   <h3>Agregar competidor</h3>
   <form method="post" action="{{ url_for('add_competitor') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="text" name="name" placeholder="Nombre (ej: Competidor X - Plan Pro)" required>
     <input type="url" name="url" placeholder="URL de la pricing page" required>
     <input type="text" name="selector" placeholder="Selector CSS del precio (ej: .price-tag)" required>
@@ -34,9 +35,11 @@
       </div>
       <div class="row">
         <form method="post" action="{{ url_for('check_now', competitor_id=item.competitor['id']) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit">Chequear ahora</button>
         </form>
         <form method="post" action="{{ url_for('delete_competitor', competitor_id=item.competitor['id']) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn-danger">Borrar</button>
         </form>
       </div>
