@@ -3,7 +3,7 @@
 import ipaddress
 import logging
 import socket
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -59,13 +59,18 @@ def fetch_value(url: str, selector: str) -> str | None:
                 url, headers=HEADERS, timeout=15, allow_redirects=False
             )
             if resp.is_redirect or resp.is_permanent_redirect:
-                url = resp.headers.get("Location")
-                if not url:
+                next_url = resp.headers.get("Location")
+                if not next_url:
                     break
+                url = urljoin(url, next_url)
                 continue
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "html.parser")
-            el = soup.select_one(selector)
+            try:
+                el = soup.select_one(selector)
+            except Exception as e:
+                log.warning(f"Selector inválido '{selector}' para {url}: {e}")
+                return None
             if el is None:
                 log.warning(f"Selector '{selector}' no encontrado en {url}")
                 return None

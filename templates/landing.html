@@ -253,7 +253,7 @@
               {% endif %}
             {% else %}
               {% if plan.purchasable and user %}
-                <a class="button button-primary button-block" href="{{ url_for('subscribe', plan=key) }}">Activar Starter</a>
+                <a class="button button-primary button-block" href="{{ url_for('dashboard') }}">Activar Starter desde el panel</a>
               {% elif plan.purchasable %}
                 <a class="button button-primary button-block" href="{{ url_for('signup') }}">Crear cuenta para elegir Starter</a>
               {% else %}
@@ -295,7 +295,7 @@
       </details>
       <details>
         <summary>¿Qué cambia con Starter?</summary>
-        <p>Starter amplía los límites a 5 competidores y 25 productos, suma consultas manuales sin límite y una actualización automática diaria.</p>
+        <p>Starter amplía los límites a 5 competidores, 25 productos, hasta 50 scrapeos y una actualización automática diaria.</p>
       </details>
       <details>
         <summary>¿Ya puedo contratar Starter?</summary>

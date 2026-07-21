@@ -67,7 +67,7 @@ MP_CURRENCY = os.getenv("MP_CURRENCY", "USD")
 #   purchasable       -> True si se puede suscribir hoy (los futuros van en False)
 #   max_competitors   -> tope de competidores (negocios)
 #   max_products      -> tope de productos monitoreados (páginas), en total
-#   max_analyses_total-> tope de análisis manuales de por vida (None = sin tope)
+#   max_analyses_total-> tope de scrapeos manuales de por vida (None = sin tope)
 #   daily_auto_update -> si el scheduler lo actualiza automáticamente 1 vez/día
 #   monthly_pdf       -> reportes PDF por mes (la generación puede estar off)
 PLANS = {
@@ -87,7 +87,7 @@ PLANS = {
         "purchasable": MP_PAYMENTS_ENABLED,
         "max_competitors": 5,
         "max_products": 25,
-        "max_analyses_total": None,
+        "max_analyses_total": 50,
         "daily_auto_update": True,
         "monthly_pdf": 4,
     },
@@ -138,6 +138,11 @@ def billable_plans() -> dict:
 # --- Costo de infraestructura (para estimar costo por usuario y márgenes) ---
 # Valores aproximados, editables. Ver README para el cálculo de unit economics.
 COST_PER_ANALYSIS_USD = float(os.getenv("COST_PER_ANALYSIS_USD", "0.0002"))
+
+# Discovery por URL de empresa. El limite real lo corta el plan del usuario;
+# esto solo evita que una corrida intente abrir demasiadas paginas.
+DISCOVERY_MAX_PAGES = int(os.getenv("DISCOVERY_MAX_PAGES", "3"))
+DISCOVERY_MAX_PRODUCTS = int(os.getenv("DISCOVERY_MAX_PRODUCTS", "5"))
 
 # --- Backup administrativo ---
 # Vacío por defecto = el endpoint /admin/backup queda desactivado (fail closed).

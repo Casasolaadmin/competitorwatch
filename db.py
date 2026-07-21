@@ -131,6 +131,20 @@ CREATE TABLE IF NOT EXISTS usage_events (
     created_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS competitor_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    competitor_id INTEGER NOT NULL,
+    products_json TEXT NOT NULL,
+    weaknesses_json TEXT NOT NULL,
+    pages_processed INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    had_error INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (competitor_id) REFERENCES competitors(id)
+);
 """
 
 SCHEMA_POSTGRES = """
@@ -180,6 +194,18 @@ CREATE TABLE IF NOT EXISTS usage_events (
     estimated_cost_usd REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS competitor_reports (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    competitor_id INTEGER NOT NULL REFERENCES competitors(id),
+    products_json TEXT NOT NULL,
+    weaknesses_json TEXT NOT NULL,
+    pages_processed INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    had_error INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -205,11 +231,11 @@ def drop_all_if_empty():
     Devuelve True si borró (o no había nada), False si había datos reales."""
     conn = _raw_connect()
     try:
-        for table in ("users", "competitors", "snapshots", "products", "usage_events"):
+        for table in ("users", "competitors", "snapshots", "products", "usage_events", "competitor_reports"):
             count = _count_or_none(conn, table)
             if count:  # None (no existe) y 0 se consideran seguros
                 return False
-        for table in ("snapshots", "products", "competitors", "usage_events", "users"):
+        for table in ("competitor_reports", "snapshots", "products", "competitors", "usage_events", "users"):
             suffix = " CASCADE" if IS_POSTGRES else ""
             conn.cursor().execute(f"DROP TABLE IF EXISTS {table}{suffix}")
         conn.commit()

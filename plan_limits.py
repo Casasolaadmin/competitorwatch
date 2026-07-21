@@ -57,9 +57,9 @@ def product_count(db, user_id: int) -> int:
 
 
 def analyses_used(db, user_id: int) -> int:
-    """Análisis manuales consumidos de por vida (para el tope del plan free)."""
+    """Scrapeos manuales consumidos de por vida."""
     return db.execute(
-        "SELECT COUNT(*) AS c FROM usage_events WHERE user_id = ? AND event_type = 'analysis'",
+        "SELECT COALESCE(SUM(pages_processed), 0) AS c FROM usage_events WHERE user_id = ? AND event_type = 'analysis'",
         (user_id,),
     ).fetchone()["c"]
 
@@ -96,16 +96,24 @@ def can_add_product(db, user) -> tuple[bool, str]:
     return True, ""
 
 
-def can_analyze(db, user) -> tuple[bool, str]:
-    """Valida el tope de análisis (relevante para el plan free)."""
+def can_analyze(db, user, pages_requested: int = 1) -> tuple[bool, str]:
+    """Valida el tope de scrapeos manuales."""
     plan = config.get_plan(user["plan"])
     cap = plan["max_analyses_total"]
-    if cap is not None and analyses_used(db, user["id"]) >= cap:
+    if cap is not None and analyses_used(db, user["id"]) + pages_requested > cap:
         return False, (
-            f"Usaste tus {cap} análisis gratuitos. "
-            f"Suscribite al plan Starter para seguir analizando."
+            f"Tu plan {plan['name']} permite hasta {cap} scrapeos manuales. "
+            f"Mejorá tu plan o bajá la cantidad de páginas a analizar."
         )
     return True, ""
+
+
+def scrapes_left(db, user) -> int | None:
+    plan = config.get_plan(user["plan"])
+    cap = plan["max_analyses_total"]
+    if cap is None:
+        return None
+    return max(0, cap - analyses_used(db, user["id"]))
 
 
 def can_generate_pdf(db, user) -> tuple[bool, str]:
