@@ -380,7 +380,10 @@ def mercadopago_webhook():
 
     db = get_db()
     now = datetime.now().isoformat()
-    if status == "authorized" and plan_key in config.purchasable_plans():
+    # El gate de nuevos checkouts es `purchasable_plans()`, pero una
+    # preapproval existente y autorizada se honra aunque ese gate se haya
+    # apagado después. Evita cobrar y dejar al usuario en Gratis.
+    if status == "authorized" and plan_key in config.billable_plans():
         db.execute(
             "UPDATE users SET plan = ?, plan_updated_at = ? WHERE mp_preapproval_id = ?",
             (plan_key, now, preapproval_id),

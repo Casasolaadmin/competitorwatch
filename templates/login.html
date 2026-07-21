@@ -1,13 +1,33 @@
 {% extends "base.html" %}
+
+{% block title %}Ingresar | CompetitorWatch{% endblock %}
+{% block description %}Ingresá a tu cuenta de CompetitorWatch para consultar tus competidores y productos guardados.{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
 {% block content %}
-<div class="card" style="max-width:420px;margin:0 auto;">
-  <h2>Ingresar</h2>
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="email" name="email" placeholder="Email" required>
-    <input type="password" name="password" placeholder="Contraseña" required>
-    <button type="submit">Ingresar</button>
-  </form>
-  <p class="muted">¿No tenés cuenta? <a href="{{ url_for('signup') }}">Creá una</a></p>
-</div>
+<section class="auth-shell" aria-labelledby="login-title">
+  <div class="auth-card">
+    <p class="eyebrow">Tu espacio de seguimiento</p>
+    <h1 id="login-title">Ingresar</h1>
+    <p class="auth-intro">Volvé a tu panel para consultar precios e historial.</p>
+
+    <form class="auth-form" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-field">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" name="email" autocomplete="email" inputmode="email" spellcheck="false" required>
+      </div>
+
+      <div class="form-field">
+        <label for="login-password">Contraseña</label>
+        <input id="login-password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+
+      <button class="button button-primary button-block" type="submit">Ingresar</button>
+    </form>
+
+    <p class="auth-switch">¿No tenés cuenta? <a href="{{ url_for('signup') }}">Creá una gratis</a></p>
+  </div>
+</section>
 {% endblock %}

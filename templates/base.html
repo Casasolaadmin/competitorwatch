@@ -3,105 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{% block description %}Monitoreá precios puntuales de tus competidores y mantené un historial ordenado.{% endblock %}">
+  <meta name="theme-color" content="#f8fafc">
   <title>{% block title %}CompetitorWatch{% endblock %}</title>
-  <style>
-    :root {
-      --bg: #0a0d13; --panel: #131a24; --panel2: #161e2b;
-      --text: #eef2f7; --muted: #8a99a8;
-      --accent: #4f8cff; --accent2: #7c5cff; --border: #23303f;
-      --good: #34d399;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(900px 500px at 50% -10%, rgba(79,140,255,0.16), transparent 60%),
-        var(--bg);
-      color: var(--text); line-height: 1.5;
-    }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 1rem 2rem; border-bottom: 1px solid var(--border);
-      position: sticky; top: 0; z-index: 10;
-      background: rgba(10,13,19,0.75); backdrop-filter: blur(10px);
-    }
-    header a { color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
-    nav a { color: var(--muted); margin-left: 1.5rem; text-decoration: none; font-weight: 500; transition: color 0.15s; }
-    nav a:hover { color: var(--accent); }
-    main { max-width: 980px; margin: 0 auto; padding: 2rem; }
-    .card {
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 1.5rem; margin-bottom: 1rem;
-    }
-    input, button {
-      font-size: 1rem; padding: 0.65rem 0.9rem; border-radius: 9px;
-      border: 1px solid var(--border); background: #0e141c; color: var(--text);
-      font-family: inherit; transition: border-color 0.15s;
-    }
-    input:focus { outline: none; border-color: var(--accent); }
-    button {
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: white; border: none; cursor: pointer; font-weight: 700;
-      box-shadow: 0 4px 14px rgba(79,140,255,0.25);
-      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s;
-    }
-    button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79,140,255,0.35); }
-    button:active { transform: translateY(0); }
-    .btn-danger { background: #d64545; box-shadow: none; }
-    form { display: flex; flex-direction: column; gap: 0.7rem; max-width: 420px; }
-    .row { display: flex; gap: 0.5rem; }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    .flash { background: #3a2a12; border: 1px solid #d68a3a; padding: 0.7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
-    table { width: 100%; border-collapse: collapse; }
-    td, th { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
-    .hero { text-align: center; padding: 4.5rem 1rem 3.5rem; }
-    .hero h1 {
-      font-size: 2.9rem; margin-bottom: 0.7rem; letter-spacing: -0.03em; font-weight: 800;
-      background: linear-gradient(135deg, #fff, #a9c3ff);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-    }
-    .hero p { max-width: 560px; margin: 0 auto; }
-    .plans { display: flex; gap: 1.1rem; justify-content: center; flex-wrap: wrap; padding-top: 1rem; }
-    .plan {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-      padding: 1.6rem; width: 230px; text-align: left; position: relative;
-      transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .plan:hover { transform: translateY(-3px); border-color: #34415a; }
-    .plan.featured { border-color: var(--accent); background: var(--panel2); box-shadow: 0 8px 30px rgba(79,140,255,0.15); }
-    .plan-badge {
-      position: absolute; top: -0.7rem; left: 1.2rem; background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: white; font-size: 0.7rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 999px;
-      letter-spacing: 0.02em; box-shadow: 0 4px 10px rgba(79,140,255,0.35);
-    }
-    .plan h3 { margin-top: 0; font-size: 1.05rem; }
-    .price { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; }
-    .feature-list { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
-    .feature-list li { padding-left: 1.4rem; position: relative; color: var(--muted); font-size: 0.9rem; }
-    .feature-list li::before { content: "✓"; position: absolute; left: 0; color: var(--good); font-weight: 700; }
-    .plan button { width: 100%; }
-  </style>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block head %}{% endblock %}
 </head>
-<body>
-  <header>
-    <a href="{{ url_for('home') }}">CompetitorWatch</a>
-    <nav>
-      {% if user %}
-        <a href="{{ url_for('dashboard') }}">Dashboard</a>
-        <a href="{{ url_for('logout') }}">Salir</a>
-      {% else %}
-        <a href="{{ url_for('login') }}">Ingresar</a>
-        <a href="{{ url_for('signup') }}">Crear cuenta</a>
-      {% endif %}
-    </nav>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="CompetitorWatch, inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M4 17.5V14m5 3.5V9m5 8.5V6m5 11.5V3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M3 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>CompetitorWatch</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Navegación principal">
+        {% if user %}
+          <a class="nav-link" href="{{ url_for('dashboard') }}">Mi panel</a>
+          <a class="button button-small button-secondary" href="{{ url_for('logout') }}">Salir</a>
+        {% else %}
+          <span class="nav-page-links">
+            <a class="nav-link" href="{{ url_for('home') }}#como-funciona">Cómo funciona</a>
+            <a class="nav-link" href="{{ url_for('home') }}#planes">Planes</a>
+            <a class="nav-link" href="{{ url_for('home') }}#preguntas">Preguntas</a>
+          </span>
+          <a class="nav-link" href="{{ url_for('login') }}">Ingresar</a>
+          <a class="button button-small button-primary" href="{{ url_for('signup') }}">Crear cuenta</a>
+        {% endif %}
+      </nav>
+    </div>
   </header>
-  <main>
+
+  <main id="contenido" class="site-main" tabindex="-1">
     {% with messages = get_flashed_messages() %}
       {% if messages %}
-        {% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}
+        <div class="container flash-stack" aria-live="polite">
+          {% for message in messages %}
+            <div class="flash" role="alert">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                <path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <span>{{ message }}</span>
+            </div>
+          {% endfor %}
+        </div>
       {% endif %}
     {% endwith %}
+
     {% block content %}{% endblock %}
   </main>
+
+  {% block footer %}{% endblock %}
 </body>
 </html>

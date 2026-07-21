@@ -178,6 +178,14 @@ def test_cannot_subscribe_to_inactive_plan(ctx):
     assert "/dashboard" in resp.headers["Location"]
 
 
+def test_test_credentials_disable_starter_checkout(ctx):
+    c, _, _ = ctx
+    signup(c, "test-checkout@test.com")
+    resp = c.get("/subscribe/starter")
+    assert resp.status_code == 302
+    assert "/dashboard" in resp.headers["Location"]
+
+
 # ---------- evasión de límites ----------
 
 def test_gmail_plus_tag_cannot_create_duplicate_account(ctx):

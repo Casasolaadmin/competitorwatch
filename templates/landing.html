@@ -1,43 +1,354 @@
 {% extends "base.html" %}
-{% block content %}
-<div class="hero">
-  <h1>Vendé mejor que tu competencia</h1>
-  <p class="muted">Agregá a tus competidores, compará precios y descubrí oportunidades concretas para vender mejor. Sin planillas ni revisar sitios a mano.</p>
-  {% if not user %}
-    <a href="{{ url_for('signup') }}"><button>Empezar gratis</button></a>
-    <p class="muted" style="margin-top:0.6rem;">3 análisis gratis. Sin tarjeta.</p>
-  {% else %}
-    <a href="{{ url_for('dashboard') }}"><button>Ir a mi panel</button></a>
-  {% endif %}
-</div>
 
-<div class="plans">
-  {% for key, plan in plans.items() %}
-    <div class="plan{% if key == 'starter' %} featured{% endif %}">
-      {% if key == 'starter' %}<span class="plan-badge">Más elegido</span>{% endif %}
-      <h3>{{ plan.name }}</h3>
-      <div class="price">
-        {% if plan.price_usd == 0 %}Gratis{% else %}${{ plan.price_usd }}<span class="muted">/mes</span>{% endif %}
-      </div>
-      <ul class="feature-list">
-        <li>{{ plan.max_competitors }} competidor(es)</li>
-        <li>{{ plan.max_products }} producto(s)</li>
-        {% if plan.max_analyses_total %}
-          <li>{{ plan.max_analyses_total }} análisis</li>
+{% block title %}CompetitorWatch | Seguimiento de precios de competidores{% endblock %}
+{% block description %}Guardá productos puntuales de tus competidores, consultá sus precios y mantené un historial desde un solo lugar.{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+
+{% block content %}
+{% set starter_plan = plans.get('starter') %}
+<section class="hero-section" aria-labelledby="hero-title">
+  <div class="container hero-layout">
+    <div class="hero-copy">
+      <p class="eyebrow">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <path d="M4 18V9m6 9V5m6 13v-6m4 6H2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        Seguimiento competitivo, sin planillas
+      </p>
+      <h1 id="hero-title">Seguí los precios de tu competencia desde un solo lugar</h1>
+      <p class="hero-lead">Organizá competidores y páginas de producto, ejecutá consultas puntuales y conservá un historial claro para decidir con mejor contexto.</p>
+
+      <div class="hero-actions">
+        {% if not user %}
+          <a class="button button-primary button-large" href="{{ url_for('signup') }}">Empezar gratis</a>
         {% else %}
-          <li>Análisis sin límite</li>
+          <a class="button button-primary button-large" href="{{ url_for('dashboard') }}">Ir a mi panel</a>
         {% endif %}
-        <li>{% if plan.daily_auto_update %}Actualización diaria{% else %}Análisis manual{% endif %}</li>
-        {% if plan.monthly_pdf %}<li>{{ plan.monthly_pdf }} reportes PDF/mes</li>{% endif %}
-      </ul>
-      {% if plan.purchasable and user %}
-        <a href="{{ url_for('subscribe', plan=key) }}"><button>Elegir {{ plan.name }}</button></a>
-      {% elif plan.purchasable %}
-        <a href="{{ url_for('signup') }}"><button>Elegir {{ plan.name }}</button></a>
-      {% elif plan.price_usd > 0 %}
-        <p class="muted"><em>Próximamente</em></p>
+        <a class="button button-secondary button-large" href="#como-funciona">Ver cómo funciona</a>
+      </div>
+
+      <p class="hero-note">1 competidor · 3 productos · 3 consultas manuales en total · sin tarjeta</p>
+    </div>
+
+    <div class="product-preview" role="img" aria-label="Ejemplo del panel de CompetitorWatch con dos productos, sus precios y el resultado de la última consulta">
+      <div class="preview-topbar" aria-hidden="true">
+        <span class="preview-brand">
+          <span class="preview-brand-mark">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+              <path d="M4 17.5V14m5 3.5V9m5 8.5V6m5 11.5V3M3 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          CompetitorWatch
+        </span>
+        <span class="preview-label">Vista de ejemplo</span>
+      </div>
+
+      <div class="preview-content" aria-hidden="true">
+        <div class="preview-heading">
+          <div>
+            <span class="preview-overline">Competidor</span>
+            <strong>Tienda Norte</strong>
+          </div>
+          <span class="status-pill"><span></span> Chequeo completado</span>
+        </div>
+
+        <div class="preview-summary">
+          <div>
+            <span>Productos seguidos</span>
+            <strong>2</strong>
+          </div>
+          <div>
+            <span>Consultas guardadas</span>
+            <strong>5</strong>
+          </div>
+        </div>
+
+        <div class="preview-history">
+          <div class="history-heading">
+            <span>Historial de Zapatilla R1</span>
+            <strong>Últimos registros</strong>
+          </div>
+          <div class="history-row history-labels"><span>Fecha</span><span>Precio detectado</span></div>
+          <div class="history-row"><span>Hoy · 10:42</span><strong>$ 84.990</strong></div>
+          <div class="history-row"><span>Ayer · 11:03</span><strong>$ 81.500</strong></div>
+          <div class="history-row"><span>18 jul · 10:58</span><strong>$ 81.500</strong></div>
+        </div>
+
+        <div class="preview-products">
+          <div class="preview-product-row">
+            <span class="product-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <path d="M6 7h12l1 13H5L6 7Z" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M9 9V6a3 3 0 0 1 6 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span><strong>Zapatilla R1</strong><small>Última consulta: hoy</small></span>
+            <span class="price-value"><small>Último valor</small><strong>$ 84.990</strong></span>
+          </div>
+          <div class="preview-product-row">
+            <span class="product-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                <path d="M6 7h12l1 13H5L6 7Z" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M9 9V6a3 3 0 0 1 6 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span><strong>Mochila Transit</strong><small>Última consulta: ayer</small></span>
+            <span class="price-value"><small>Último valor</small><strong>$ 51.500</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container trust-row" aria-label="Características principales">
+    <span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Páginas de producto puntuales
+    </span>
+    <span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M12 8v5l3 2M21 12a9 9 0 1 1-3-6.7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Historial de consultas
+    </span>
+    <span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M12 3 4 7v5c0 5 3.4 8.1 8 9 4.6-.9 8-4 8-9V7l-8-4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      Límites visibles por plan
+    </span>
+  </div>
+</section>
+
+<section class="section section-white" id="como-funciona" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-heading section-heading-centered">
+      <p class="eyebrow">Cómo funciona</p>
+      <h2 id="how-title">Del producto puntual a un historial ordenado</h2>
+      <p>El flujo es simple y transparente: elegís qué página seguir y dónde leer el precio.</p>
+    </div>
+
+    <ol class="steps-grid">
+      <li class="step-card">
+        <span class="step-number">01</span>
+        <span class="step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M4 20V8l8-5 8 5v12M8 20v-6h8v6M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <h3>Registrá un competidor</h3>
+        <p>Guardá el nombre del negocio y su sitio para mantener todo agrupado en tu panel.</p>
+      </li>
+      <li class="step-card">
+        <span class="step-number">02</span>
+        <span class="step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1.1M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <h3>Indicá el producto</h3>
+        <p>Agregá la URL exacta de la página y, una vez, el selector CSS donde aparece el precio.</p>
+      </li>
+      <li class="step-card">
+        <span class="step-number">03</span>
+        <span class="step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M4 19V9m5 10v-5m5 5V5m5 14v-8M3 19h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <h3>Consultá y compará</h3>
+        <p>Ejecutá chequeos manuales o usá la actualización diaria de Starter para sumar registros al historial.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section benefits-section" id="beneficios" aria-labelledby="benefits-title">
+  <div class="container benefits-layout">
+    <div class="benefits-intro">
+      <p class="eyebrow">Menos trabajo repetitivo</p>
+      <h2 id="benefits-title">La información que seguís, en un panel más claro</h2>
+      <p>No reemplaza tu criterio comercial: te ayuda a conservar consultas y revisar precios sin depender de notas sueltas.</p>
+      {% if not user %}
+        <a class="text-link" href="{{ url_for('signup') }}">
+          Crear una cuenta gratis
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
       {% endif %}
     </div>
-  {% endfor %}
-</div>
+
+    <div class="benefit-list">
+      <article class="benefit-card">
+        <span class="benefit-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </span>
+        <div>
+          <h3>Todo agrupado por competidor</h3>
+          <p>Ordená negocios y productos puntuales con sus consultas más recientes.</p>
+        </div>
+      </article>
+      <article class="benefit-card">
+        <span class="benefit-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M4 18V7m0 11h16M7 15l4-4 3 2 5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div>
+          <h3>Historial por producto</h3>
+          <p>Conservá cada valor detectado para comparar qué cambió entre consultas.</p>
+        </div>
+      </article>
+      <article class="benefit-card">
+        <span class="benefit-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M12 3v18M7 7.5 12 3l5 4.5M7 16.5l5 4.5 5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div>
+          <h3>Un ritmo acorde a tu plan</h3>
+          <p>Empezá con chequeos manuales y pasá a la actualización diaria con Starter cuando te convenga.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-white" id="planes" aria-labelledby="pricing-title">
+  <div class="container pricing-container">
+    <div class="section-heading section-heading-centered">
+      <p class="eyebrow">Planes simples</p>
+      <h2 id="pricing-title">Empezá gratis y escalá cuando lo necesites</h2>
+      <p>Los límites salen de la configuración vigente de cada plan. {% if starter_plan and starter_plan.purchasable %}Starter se activa desde tu panel.{% else %}Starter todavía no está habilitado para compra.{% endif %}</p>
+    </div>
+
+    <div class="pricing-grid">
+      {% for key in ['free', 'starter'] %}
+        {% set plan = plans.get(key) %}
+        {% if plan %}
+          <article class="pricing-card{% if key == 'starter' %} pricing-card-featured{% endif %}">
+            {% if key == 'starter' %}<span class="pricing-badge">Recomendado</span>{% endif %}
+            <div class="pricing-card-header">
+              <h3>{{ plan.name }}</h3>
+              <p>{% if key == 'free' %}Para probar el seguimiento puntual.{% else %}Para ampliar el monitoreo cotidiano.{% endif %}</p>
+            </div>
+
+            <p class="price">
+              {% if plan.price_usd == 0 %}
+                Gratis
+              {% else %}
+                <span>USD</span> {{ plan.price_usd }}<small>/mes</small>
+              {% endif %}
+            </p>
+
+            <ul class="plan-features">
+              <li>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Hasta {{ plan.max_competitors }} competidor{% if plan.max_competitors != 1 %}es{% endif %}
+              </li>
+              <li>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Hasta {{ plan.max_products }} productos
+              </li>
+              <li>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                {% if plan.max_analyses_total %}{{ plan.max_analyses_total }} consultas manuales en total{% else %}Consultas manuales sin límite{% endif %}
+              </li>
+              <li>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                {% if plan.daily_auto_update %}Actualización automática diaria{% else %}Chequeos cuando vos decidas{% endif %}
+              </li>
+            </ul>
+
+            {% if key == 'free' %}
+              {% if not user %}
+                <a class="button button-primary button-block" href="{{ url_for('signup') }}">Crear cuenta gratis</a>
+              {% else %}
+                <a class="button button-primary button-block" href="{{ url_for('dashboard') }}">Ir a mi panel</a>
+              {% endif %}
+            {% else %}
+              {% if plan.purchasable and user %}
+                <a class="button button-primary button-block" href="{{ url_for('subscribe', plan=key) }}">Activar Starter</a>
+              {% elif plan.purchasable %}
+                <a class="button button-primary button-block" href="{{ url_for('signup') }}">Crear cuenta para elegir Starter</a>
+              {% else %}
+                <button class="button button-secondary button-block" type="button" disabled>Próximamente</button>
+                {% if not user %}
+                  <a class="pricing-alt-link" href="{{ url_for('signup') }}">Mientras tanto, empezar con Gratis</a>
+                {% else %}
+                  <a class="pricing-alt-link" href="{{ url_for('dashboard') }}">Seguir con mi plan actual</a>
+                {% endif %}
+              {% endif %}
+            {% endif %}
+          </article>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section faq-section" id="preguntas" aria-labelledby="faq-title">
+  <div class="container faq-layout">
+    <div class="section-heading">
+      <p class="eyebrow">Preguntas frecuentes</p>
+      <h2 id="faq-title">Qué hace —y qué no hace— CompetitorWatch</h2>
+      <p>Respuestas directas para que sepas qué esperar antes de cargar tus productos.</p>
+    </div>
+
+    <div class="faq-list">
+      <details>
+        <summary>¿Alcanza con pegar la URL principal de una empresa?</summary>
+        <p>No. Hoy registrás el competidor y después agregás la URL exacta de cada página de producto que querés seguir, junto con su selector CSS.</p>
+      </details>
+      <details>
+        <summary>¿Funciona con todos los sitios?</summary>
+        <p>No podemos garantizarlo. Los sitios que renderizan el precio solo con JavaScript o usan protecciones antibot pueden impedir que se detecte el valor.</p>
+      </details>
+      <details>
+        <summary>¿Qué incluyen las 3 consultas del plan Gratis?</summary>
+        <p>Son 3 consultas manuales en total durante la vida de la cuenta, no 3 por mes. Podés distribuirlas entre hasta 3 productos de un competidor.</p>
+      </details>
+      <details>
+        <summary>¿Qué cambia con Starter?</summary>
+        <p>Starter amplía los límites a 5 competidores y 25 productos, suma consultas manuales sin límite y una actualización automática diaria.</p>
+      </details>
+      <details>
+        <summary>¿Ya puedo contratar Starter?</summary>
+        {% if starter_plan and starter_plan.purchasable %}
+          <p>Sí. Creá una cuenta o ingresá a tu panel para iniciar la contratación.</p>
+        {% else %}
+          <p>Todavía no. Lo mostramos para que conozcas sus límites y precio previsto, pero la contratación permanece deshabilitada.</p>
+        {% endif %}
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="final-cta-section" aria-labelledby="final-cta-title">
+  <div class="container final-cta">
+    <div>
+      <p class="eyebrow eyebrow-light">Empezá con lo esencial</p>
+      <h2 id="final-cta-title">Elegí hasta tres productos y armá tu primer historial</h2>
+      <p>Probá el flujo con el plan Gratis. No necesitás ingresar una tarjeta.</p>
+    </div>
+    {% if not user %}
+      <a class="button button-light button-large" href="{{ url_for('signup') }}">Crear cuenta gratis</a>
+    {% else %}
+      <a class="button button-light button-large" href="{{ url_for('dashboard') }}">Ir a mi panel</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block footer %}
+<footer class="site-footer">
+  <div class="container footer-layout">
+    <div class="footer-brand-block">
+      <a class="brand" href="{{ url_for('home') }}" aria-label="CompetitorWatch, inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M4 17.5V14m5 3.5V9m5 8.5V6m5 11.5V3M3 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>CompetitorWatch</span>
+      </a>
+      <p>Seguimiento puntual de precios para negocios que quieren mirar su mercado con más orden.</p>
+    </div>
+    <nav class="footer-nav" aria-label="Navegación del pie">
+      <a href="#como-funciona">Cómo funciona</a>
+      <a href="#planes">Planes</a>
+      <a href="#preguntas">Preguntas frecuentes</a>
+      {% if not user %}<a href="{{ url_for('login') }}">Ingresar</a>{% endif %}
+    </nav>
+  </div>
+  <div class="container footer-bottom">
+    <span>CompetitorWatch</span>
+    <span>Hecho para seguimiento competitivo transparente.</span>
+  </div>
+</footer>
 {% endblock %}

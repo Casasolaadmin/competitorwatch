@@ -32,6 +32,25 @@ SQLITE_PATH = os.getenv("SQLITE_PATH", "app.db")
 #    (usá el de PRUEBA/test mientras desarrollás, el de producción cuando cobres de verdad)
 MP_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN", "PEGA_TU_ACCESS_TOKEN_ACA")
 
+# El checkout queda fail-closed hasta que se habilite de forma explícita y la
+# credencial deje de ser TEST. Así la UI no ofrece un pago que terminaría en
+# el sandbox de Mercado Pago. En producción: token real +
+# MP_PAYMENTS_ENABLED=true, después de definir la moneda comercial.
+_payments_requested = os.getenv("MP_PAYMENTS_ENABLED", "false").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+_token_is_test_or_missing = (
+    not MP_ACCESS_TOKEN
+    or MP_ACCESS_TOKEN == "PEGA_TU_ACCESS_TOKEN_ACA"
+    or MP_ACCESS_TOKEN.upper().startswith("TEST-")
+)
+MP_PAYMENTS_ENABLED = _payments_requested and not _token_is_test_or_missing
+if _payments_requested and _token_is_test_or_missing:
+    log.warning(
+        "MP_PAYMENTS_ENABLED fue solicitado, pero MP_ACCESS_TOKEN sigue siendo "
+        "TEST o no está configurado. Checkout deshabilitado."
+    )
+
 # Moneda con la que Mercado Pago cobra la suscripción. Los precios de los
 # planes están expresados en USD (price_usd). Si tu cuenta de MP cobra en ARS,
 # seteá MP_CURRENCY=ARS y ajustá price_usd al monto en pesos que quieras cobrar
@@ -65,7 +84,7 @@ PLANS = {
     "starter": {
         "name": "Starter",
         "price_usd": 9,
-        "purchasable": True,
+        "purchasable": MP_PAYMENTS_ENABLED,
         "max_competitors": 5,
         "max_products": 25,
         "max_analyses_total": None,
@@ -106,6 +125,15 @@ def get_plan(plan_key: str) -> dict:
 def purchasable_plans() -> dict:
     """Planes que se pueden comprar hoy (para /subscribe y la landing)."""
     return {k: v for k, v in PLANS.items() if v["purchasable"]}
+
+
+def billable_plans() -> dict:
+    """Planes pagos conocidos que pueden activarse desde un webhook válido.
+
+    Es distinto de ``purchasable_plans``: apagar nuevos checkouts no debe
+    impedir acreditar una suscripción que Mercado Pago ya autorizó/cobró.
+    """
+    return {k: v for k, v in PLANS.items() if v["price_usd"] > 0}
 
 # --- Costo de infraestructura (para estimar costo por usuario y márgenes) ---
 # Valores aproximados, editables. Ver README para el cálculo de unit economics.
