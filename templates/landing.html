@@ -1,30 +1,42 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="hero">
-  <h1>Vigilá los precios de tu competencia, 24/7</h1>
-  <p class="muted">Cargá las pricing pages de tus competidores y te avisamos apenas cambian los planes o precios. Pensado para empresas SaaS y equipos de producto.</p>
+  <h1>Vendé mejor que tu competencia</h1>
+  <p class="muted">Agregá a tus competidores, compará precios y descubrí oportunidades concretas para vender mejor. Sin planillas ni revisar sitios a mano.</p>
   {% if not user %}
     <a href="{{ url_for('signup') }}"><button>Empezar gratis</button></a>
+    <p class="muted" style="margin-top:0.6rem;">3 análisis gratis. Sin tarjeta.</p>
   {% else %}
-    <a href="{{ url_for('dashboard') }}"><button>Ir al dashboard</button></a>
+    <a href="{{ url_for('dashboard') }}"><button>Ir a mi panel</button></a>
   {% endif %}
 </div>
 
 <div class="plans">
-  <div class="plan">
-    <h3>Trial</h3>
-    <div class="price">$0</div>
-    <p class="muted">Hasta 3 competidores</p>
-  </div>
-  <div class="plan">
-    <h3>Pro</h3>
-    <div class="price">$49<span class="muted">/mes</span></div>
-    <p class="muted">Competidores ilimitados, alertas por email</p>
-  </div>
-  <div class="plan">
-    <h3>Business</h3>
-    <div class="price">$149<span class="muted">/mes</span></div>
-    <p class="muted">Multi-usuario, API, soporte prioritario</p>
-  </div>
+  {% for key, plan in plans.items() %}
+    <div class="plan">
+      <h3>{{ plan.name }}</h3>
+      <div class="price">
+        {% if plan.price_usd == 0 %}Gratis{% else %}${{ plan.price_usd }}<span class="muted">/mes</span>{% endif %}
+      </div>
+      <ul class="muted" style="text-align:left; padding-left:1.1rem; line-height:1.7;">
+        <li>{{ plan.max_competitors }} competidor(es)</li>
+        <li>{{ plan.max_products }} producto(s)</li>
+        {% if plan.max_analyses_total %}
+          <li>{{ plan.max_analyses_total }} análisis</li>
+        {% else %}
+          <li>Análisis sin límite</li>
+        {% endif %}
+        <li>{% if plan.daily_auto_update %}Actualización diaria{% else %}Análisis manual{% endif %}</li>
+        {% if plan.monthly_pdf %}<li>{{ plan.monthly_pdf }} reportes PDF/mes</li>{% endif %}
+      </ul>
+      {% if plan.purchasable and user %}
+        <a href="{{ url_for('subscribe', plan=key) }}"><button>Elegir {{ plan.name }}</button></a>
+      {% elif plan.purchasable %}
+        <a href="{{ url_for('signup') }}"><button>Elegir {{ plan.name }}</button></a>
+      {% elif plan.price_usd > 0 %}
+        <p class="muted"><em>Próximamente</em></p>
+      {% endif %}
+    </div>
+  {% endfor %}
 </div>
 {% endblock %}
