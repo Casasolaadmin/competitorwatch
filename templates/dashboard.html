@@ -72,7 +72,7 @@
       </div>
       <form method="post" action="{{ url_for('delete_competitor', competitor_id=item.competitor['id']) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn-danger">Borrar</button>
+        <button type="submit" class="btn-danger" aria-label="Borrar {{ item.competitor['name'] }}">Borrar</button>
       </form>
     </div>
 
@@ -102,8 +102,8 @@
         <div class="weaknesses-panel">
           <h3>Debilidades y oportunidades</h3>
           {% for weakness in item.report.weaknesses %}
-            <article class="finding-card">
-              <strong>Señal observada</strong>
+            <article class="finding-card weakness-card">
+              <span class="weakness-index">{{ '%02d'|format(loop.index) }}</span>
               <p>{{ weakness }}</p>
             </article>
           {% endfor %}
@@ -117,7 +117,7 @@
         <summary>Productos guardados y consultas puntuales</summary>
         {% for pr in item.products %}
           <div class="tracked-product">
-            <div class="row" style="justify-content:space-between; align-items:flex-start;">
+            <div class="row tracked-product-head">
               <div>
                 <strong>{{ pr.product['name'] }}</strong><br>
                 <a class="muted" href="{{ pr.product['url'] }}" target="_blank" rel="noopener noreferrer">{{ pr.product['url'] }}</a>
@@ -125,20 +125,24 @@
               <div class="row">
                 <form method="post" action="{{ url_for('analyze_product', product_id=pr.product['id']) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit">Consultar precio</button>
+                  <button type="submit" class="button button-secondary button-small">Consultar precio</button>
                 </form>
                 <form method="post" action="{{ url_for('delete_product', product_id=pr.product['id']) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="btn-danger">Quitar</button>
+                  <button type="submit" class="btn-danger" aria-label="Quitar {{ pr.product['name'] }}">Quitar</button>
                 </form>
               </div>
             </div>
             {% if pr.snapshots %}
-              <table>
-                <tr><th>Fecha</th><th>Valor detectado</th></tr>
-                {% for s in pr.snapshots %}
-                  <tr><td>{{ s['checked_at'][:16] }}</td><td>{{ s['value'] or '—' }}</td></tr>
-                {% endfor %}
+              <table class="snapshot-table">
+                <thead>
+                  <tr><th>Fecha</th><th>Valor detectado</th></tr>
+                </thead>
+                <tbody>
+                  {% for s in pr.snapshots %}
+                    <tr><td>{{ s['checked_at'][:16] }}</td><td>{{ s['value'] or '—' }}</td></tr>
+                  {% endfor %}
+                </tbody>
               </table>
             {% endif %}
           </div>
@@ -163,9 +167,23 @@
           <label for="product-selector-{{ item.competitor['id'] }}">Selector CSS del precio</label>
           <input id="product-selector-{{ item.competitor['id'] }}" type="text" name="selector" placeholder="Ej.: .price" required>
         </div>
-        <button type="submit">Agregar producto</button>
+        <button type="submit" class="button button-primary button-small">Agregar producto</button>
       </form>
     </details>
   </section>
 {% endfor %}
+
+<script>
+(function () {
+  var form = document.querySelector('.analyzer-form');
+  if (!form) return;
+  form.addEventListener('submit', function () {
+    var btn = form.querySelector('.analyzer-submit');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.textContent = 'Analizando…';
+  });
+})();
+</script>
 {% endblock %}

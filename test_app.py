@@ -9,6 +9,7 @@ limit desactivados para aislar la lógica de negocio.
 import importlib
 import os
 import tempfile
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -108,6 +109,40 @@ def test_free_plan_blocks_after_three_analyses(ctx):
     assert backup(c)["counts"]["snapshots"] == 3
 
 
+def test_monthly_analysis_limit_renews_each_calendar_month(ctx):
+    c, _, db = ctx
+    signup(c, "renew@test.com")
+    add_competitor(c)
+    cid = first_competitor_id(c)
+    add_product(c, cid)
+    pid = backup(c)["products"][0]["id"]
+    uid = backup(c)["users"][0]["id"]
+
+    # 3 análisis "del mes pasado" insertados directo en la base (simula cupo ya
+    # gastado antes). No deberían descontar del cupo del mes en curso.
+    conn = db.get_connection()
+    last_month = (datetime.now() - timedelta(days=32)).isoformat()
+    for _ in range(3):
+        conn.execute(
+            "INSERT INTO usage_events "
+            "(user_id, event_type, pages_processed, duration_ms, had_error, estimated_cost_usd, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (uid, "analysis", 1, 0, 0, 0.0, last_month),
+        )
+    conn.commit()
+    conn.close()
+
+    # El usuario free todavía puede hacer sus 3 análisis de ESTE mes.
+    for _ in range(3):
+        resp = c.post(f"/products/{pid}/analyze")
+        assert resp.status_code == 302
+    c.post(f"/products/{pid}/analyze")  # el 4º de este mes debe bloquearse
+
+    data = backup(c)
+    assert data["counts"]["usage_events"] == 6  # 3 del mes pasado + 3 de este mes
+    assert data["counts"]["snapshots"] == 3  # el mes pasado no generó snapshot nuevo
+
+
 # ---------- límites de competidores / productos por plan ----------
 
 def test_free_plan_competitor_limit_is_one(ctx):
@@ -189,6 +224,82 @@ def test_company_discovery_creates_report_products_and_usage(ctx, monkeypatch):
     dash = c.get("/dashboard").get_data(as_text=True)
     assert "Producto Estrella" in dash
     assert "Debilidades y oportunidades" in dash
+
+
+# ---------- export CSV para CRM (solo plan pago) ----------
+
+def _discover_payload():
+    return {
+        "company_name": "Demo Shop",
+        "final_url": "https://example.com",
+        "products": [
+            {
+                "name": "Producto Estrella",
+                "url": "https://example.com/producto",
+                "price": "$100",
+                "selector": "[itemprop='price']",
+                "score": 10,
+                "source": "schema",
+            }
+        ],
+        "weaknesses": ["No se detecto meta description clara en la home."],
+        "pages_processed": 3,
+        "duration_ms": 120,
+        "had_error": False,
+        "error": None,
+    }
+
+
+def test_export_csv_requires_login(ctx):
+    c, _, _ = ctx
+    resp = c.get("/reports/export.csv")
+    assert resp.status_code == 302
+    assert "/login" in resp.headers["Location"]
+
+
+def test_export_csv_blocked_for_free_plan(ctx):
+    c, _, _ = ctx
+    signup(c, "freecsv@test.com")
+    resp = c.get("/reports/export.csv")
+    assert resp.status_code == 302
+    assert "/dashboard" in resp.headers["Location"]
+
+
+def test_export_csv_starter_with_no_reports_is_header_only(ctx):
+    c, _, db = ctx
+    signup(c, "emptycsv@test.com")
+    set_plan(db, "starter")
+    resp = c.get("/reports/export.csv")
+    assert resp.status_code == 200
+    assert resp.content_type.startswith("text/csv")
+    body = resp.data.decode("utf-8-sig")
+    lines = [ln for ln in body.splitlines() if ln.strip()]
+    assert lines == ["competidor,url,tipo,nombre_o_detalle,precio,fecha_analisis"]
+
+
+def test_export_csv_starter_downloads_findings(ctx, monkeypatch):
+    c, app_module, db = ctx
+    signup(c, "startercsv@test.com")
+    set_plan(db, "starter")
+    monkeypatch.setattr(
+        app_module, "discover_company", lambda url, max_pages, max_products: _discover_payload()
+    )
+    c.post("/competitors/discover", data={"url": "https://example.com"})
+
+    resp = c.get("/reports/export.csv")
+    assert resp.status_code == 200
+    assert resp.content_type.startswith("text/csv")
+    assert "attachment" in resp.headers["Content-Disposition"]
+    assert ".csv" in resp.headers["Content-Disposition"]
+
+    body = resp.data.decode("utf-8-sig")
+    lines = [ln for ln in body.splitlines() if ln.strip()]
+    assert lines[0] == "competidor,url,tipo,nombre_o_detalle,precio,fecha_analisis"
+    assert "Demo Shop,https://example.com,producto,Producto Estrella,$100," in lines[1]
+    assert (
+        "Demo Shop,https://example.com,debilidad,"
+        "No se detecto meta description clara en la home.,,"
+    ) in lines[2]
 
 
 # ---------- suscripción: activación y cancelación ----------

@@ -57,10 +57,15 @@ def product_count(db, user_id: int) -> int:
 
 
 def analyses_used(db, user_id: int) -> int:
-    """Scrapeos manuales consumidos de por vida."""
+    """Scrapeos manuales consumidos en el mes calendario en curso (el cupo se
+    renueva el día 1 de cada mes). created_at es TEXT ISO, así que comparar
+    contra 'YYYY-MM-01' funciona por orden lexicográfico tanto en SQLite como
+    en Postgres."""
+    month_start = datetime.now().strftime("%Y-%m-01")
     return db.execute(
-        "SELECT COALESCE(SUM(pages_processed), 0) AS c FROM usage_events WHERE user_id = ? AND event_type = 'analysis'",
-        (user_id,),
+        "SELECT COALESCE(SUM(pages_processed), 0) AS c FROM usage_events "
+        "WHERE user_id = ? AND event_type = 'analysis' AND created_at >= ?",
+        (user_id, month_start),
     ).fetchone()["c"]
 
 
@@ -97,20 +102,20 @@ def can_add_product(db, user) -> tuple[bool, str]:
 
 
 def can_analyze(db, user, pages_requested: int = 1) -> tuple[bool, str]:
-    """Valida el tope de scrapeos manuales."""
+    """Valida el tope de scrapeos manuales del mes calendario en curso."""
     plan = config.get_plan(user["plan"])
-    cap = plan["max_analyses_total"]
+    cap = plan["max_analyses_per_month"]
     if cap is not None and analyses_used(db, user["id"]) + pages_requested > cap:
         return False, (
-            f"Tu plan {plan['name']} permite hasta {cap} scrapeos manuales. "
-            f"Mejorá tu plan o bajá la cantidad de páginas a analizar."
+            f"Tu plan {plan['name']} permite hasta {cap} scrapeos manuales por mes. "
+            f"Mejorá tu plan o esperá a que se renueve el cupo el próximo mes."
         )
     return True, ""
 
 
 def scrapes_left(db, user) -> int | None:
     plan = config.get_plan(user["plan"])
-    cap = plan["max_analyses_total"]
+    cap = plan["max_analyses_per_month"]
     if cap is None:
         return None
     return max(0, cap - analyses_used(db, user["id"]))
@@ -131,7 +136,7 @@ def can_generate_pdf(db, user) -> tuple[bool, str]:
 def usage_summary(db, user) -> dict:
     plan = config.get_plan(user["plan"])
     used_analyses = analyses_used(db, user["id"])
-    cap = plan["max_analyses_total"]
+    cap = plan["max_analyses_per_month"]
     return {
         "plan_key": user["plan"],
         "plan_name": plan["name"],

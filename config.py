@@ -62,14 +62,18 @@ MP_CURRENCY = os.getenv("MP_CURRENCY", "USD")
 # en el resto del código: si un límite cambia, cambia solo en este diccionario.
 #
 # Campos por plan:
-#   name              -> nombre visible
-#   price_usd         -> precio mensual en USD (0 = gratis)
-#   purchasable       -> True si se puede suscribir hoy (los futuros van en False)
-#   max_competitors   -> tope de competidores (negocios)
-#   max_products      -> tope de productos monitoreados (páginas), en total
-#   max_analyses_total-> tope de scrapeos manuales de por vida (None = sin tope)
-#   daily_auto_update -> si el scheduler lo actualiza automáticamente 1 vez/día
-#   monthly_pdf       -> reportes PDF por mes (la generación puede estar off)
+#   name                   -> nombre visible
+#   price_usd              -> precio mensual en USD (0 = gratis)
+#   purchasable            -> True si se puede suscribir hoy (los futuros van en False)
+#   max_competitors        -> tope de competidores (negocios)
+#   max_products           -> tope de productos monitoreados (páginas), en total
+#   max_analyses_per_month -> tope de scrapeos manuales por mes calendario, se
+#                             renueva el día 1 de cada mes (None = sin tope).
+#                             max_analyses_total queda como alias con el mismo
+#                             valor, solo por compatibilidad con templates que
+#                             todavía lo referencian (ver nota de coordinación).
+#   daily_auto_update      -> si el scheduler lo actualiza automáticamente 1 vez/día
+#   monthly_pdf            -> reportes PDF por mes (la generación puede estar off)
 PLANS = {
     "free": {
         "name": "Gratis",
@@ -77,7 +81,8 @@ PLANS = {
         "purchasable": False,
         "max_competitors": 1,
         "max_products": 3,
-        "max_analyses_total": 3,
+        "max_analyses_per_month": 3,
+        "max_analyses_total": 3,  # alias de compatibilidad, mismo valor
         "daily_auto_update": False,
         "monthly_pdf": 0,
     },
@@ -87,7 +92,8 @@ PLANS = {
         "purchasable": MP_PAYMENTS_ENABLED,
         "max_competitors": 5,
         "max_products": 25,
-        "max_analyses_total": 50,
+        "max_analyses_per_month": 50,
+        "max_analyses_total": 50,  # alias de compatibilidad, mismo valor
         "daily_auto_update": True,
         "monthly_pdf": 4,
     },
@@ -98,7 +104,8 @@ PLANS = {
         "purchasable": False,
         "max_competitors": 15,
         "max_products": 100,
-        "max_analyses_total": None,
+        "max_analyses_per_month": None,
+        "max_analyses_total": None,  # alias de compatibilidad, mismo valor
         "daily_auto_update": True,
         "monthly_pdf": 15,
     },
@@ -108,7 +115,8 @@ PLANS = {
         "purchasable": False,
         "max_competitors": 40,
         "max_products": 300,
-        "max_analyses_total": None,
+        "max_analyses_per_month": None,
+        "max_analyses_total": None,  # alias de compatibilidad, mismo valor
         "daily_auto_update": True,
         "monthly_pdf": 50,
     },

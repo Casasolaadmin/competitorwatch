@@ -6,6 +6,8 @@ productos (páginas), el sistema los analiza y guarda el historial de precios.
 Planes con suscripción vía Mercado Pago; límites por plan validados en backend.
 """
 
+import csv
+import io
 import logging
 import os
 import time
@@ -13,7 +15,7 @@ import json
 from datetime import datetime
 from urllib.parse import urlparse
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, Response, render_template, request, redirect, url_for, session, flash
 from flask_wtf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -33,6 +35,13 @@ log = logging.getLogger(__name__)
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 app.teardown_appcontext(close_db)
+
+# Cookie de sesión endurecida (hallazgo de auditoría). HttpOnly y SameSite=Lax
+# siempre; Secure solo en producción (DATABASE_URL presente = Postgres/Railway),
+# porque en dev local se sirve por http:// y el navegador descartaría la cookie.
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = bool(config.DATABASE_URL)
 
 
 def _is_http_url(url: str) -> bool:
@@ -454,6 +463,63 @@ def analyze_product(product_id):
 
     _run_analysis(db, user["id"], product)
     return redirect(url_for("dashboard"))
+
+
+@app.route("/reports/export.csv")
+def export_reports_csv():
+    """Exporta a CSV los hallazgos (productos y debilidades) de los análisis
+    guardados del usuario, una fila por hallazgo. Solo para planes pagos."""
+    user = current_user()
+    if not user:
+        return redirect(url_for("login"))
+
+    plan = config.get_plan(user["plan"])
+    if plan["price_usd"] <= 0:
+        flash("El export CSV es parte del plan Starter.")
+        return redirect(url_for("dashboard"))
+
+    db = get_db()
+    reports = db.execute(
+        "SELECT r.products_json, r.weaknesses_json, r.created_at, "
+        "c.name AS competitor_name, c.url AS competitor_url "
+        "FROM competitor_reports r "
+        "JOIN competitors c ON c.id = r.competitor_id "
+        "WHERE r.user_id = ? "
+        "ORDER BY r.created_at ASC",
+        (user["id"],),
+    ).fetchall()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["competidor", "url", "tipo", "nombre_o_detalle", "precio", "fecha_analisis"])
+    for r in reports:
+        products = json.loads(r["products_json"])
+        weaknesses = json.loads(r["weaknesses_json"])
+        for p in products:
+            writer.writerow([
+                r["competitor_name"],
+                r["competitor_url"],
+                "producto",
+                p.get("name", ""),
+                p.get("price") or "",
+                r["created_at"],
+            ])
+        for w in weaknesses:
+            writer.writerow([
+                r["competitor_name"],
+                r["competitor_url"],
+                "debilidad",
+                w,
+                "",
+                r["created_at"],
+            ])
+
+    filename = f"competitorwatch-analisis-{datetime.now().strftime('%Y-%m')}.csv"
+    return Response(
+        buf.getvalue().encode("utf-8-sig"),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 @app.route("/admin/backup")

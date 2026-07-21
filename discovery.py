@@ -9,17 +9,27 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
+import warnings
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse, urlunparse
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
 from scraper import HEADERS, MAX_REDIRECTS, UnsafeURLError, _assert_public_url
 
 log = logging.getLogger(__name__)
+
+# Segundos de cortesia entre requests dentro de un mismo analisis (evita
+# martillar el sitio del competidor). Configurable via env var para poder
+# ponerlo en 0 en los tests.
+DISCOVERY_DELAY_SECONDS = float(os.getenv("DISCOVERY_DELAY_SECONDS", "1"))
+
+# Pistas de que una URL de sitemap.xml corresponde a una pagina de producto.
+SITEMAP_MAX_NESTED = 3
 
 PRODUCT_HINTS = (
     "product",
@@ -107,6 +117,123 @@ def _fetch_page(url: str) -> PageFetch:
             elapsed_ms=int((time.monotonic() - started) * 1000),
         )
     raise requests.TooManyRedirects(f"Too many redirects for {url}")
+
+
+def _is_client_error(exc: Exception) -> bool:
+    """True si la excepcion representa un 4xx (URL invalida, recurso
+    inexistente, etc.). No tiene sentido reintentar: el servidor va a
+    responder lo mismo."""
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+    return status_code is not None and 400 <= status_code < 500
+
+
+def _fetch_with_courtesy(url: str) -> PageFetch:
+    """Envuelve _fetch_page con cortesia (delay configurable entre requests)
+    y un reintento con backoff ante fallas de red que no sean errores 4xx."""
+    try:
+        try:
+            return _fetch_page(url)
+        except requests.RequestException as exc:
+            if _is_client_error(exc):
+                raise
+            log.info("Fetch fallido para %s (%s); reintentando una vez.", url, exc)
+            if DISCOVERY_DELAY_SECONDS > 0:
+                time.sleep(DISCOVERY_DELAY_SECONDS * 2)
+            return _fetch_page(url)
+    finally:
+        if DISCOVERY_DELAY_SECONDS > 0:
+            time.sleep(DISCOVERY_DELAY_SECONDS)
+
+
+def _parse_sitemap_xml(xml_text: str) -> tuple[list[str], list[str]]:
+    """Parsea un sitemap.xml y devuelve (page_urls, nested_sitemap_urls).
+
+    Usa el parser HTML de bs4 (sin depender de lxml); es tolerante a XML
+    levemente invalido, que es habitual en sitemaps generados a mano."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        soup = BeautifulSoup(xml_text, "html.parser")
+    page_urls = [
+        loc.get_text(strip=True)
+        for url_tag in soup.find_all("url")
+        for loc in url_tag.find_all("loc")
+        if loc.get_text(strip=True)
+    ]
+    nested_urls = [
+        loc.get_text(strip=True)
+        for sitemap_tag in soup.find_all("sitemap")
+        for loc in sitemap_tag.find_all("loc")
+        if loc.get_text(strip=True)
+    ]
+    if not page_urls and not nested_urls:
+        # Sitemap "plano", sin <url>/<sitemap>: usamos los <loc> sueltos.
+        page_urls = [loc.get_text(strip=True) for loc in soup.find_all("loc") if loc.get_text(strip=True)]
+    return page_urls, nested_urls
+
+
+def _fetch_sitemap_urls(base_url: str, max_pages: int) -> list[str]:
+    """Lee {base}/sitemap.xml (y hasta SITEMAP_MAX_NESTED sitemaps anidados,
+    un solo nivel). Nunca levanta excepciones: ante cualquier falla devuelve
+    una lista vacia para que el caller siga con el flujo de fallback."""
+    parsed = urlparse(base_url)
+    sitemap_url = urlunparse((parsed.scheme, parsed.netloc, "/sitemap.xml", "", "", ""))
+    try:
+        page = _fetch_with_courtesy(sitemap_url)
+    except (UnsafeURLError, requests.RequestException, ValueError) as exc:
+        log.info("Sin sitemap.xml utilizable en %s: %s", base_url, exc)
+        return []
+
+    try:
+        page_urls, nested_urls = _parse_sitemap_xml(page.html)
+    except Exception as exc:  # sitemap malformado: no debe frenar el analisis
+        log.info("Sitemap invalido en %s: %s", sitemap_url, exc)
+        return []
+
+    for nested_url in nested_urls[:SITEMAP_MAX_NESTED]:
+        try:
+            nested_page = _fetch_with_courtesy(urljoin(base_url, nested_url))
+        except (UnsafeURLError, requests.RequestException, ValueError) as exc:
+            log.info("No se pudo leer sitemap anidado %s: %s", nested_url, exc)
+            continue
+        try:
+            more_urls, _ = _parse_sitemap_xml(nested_page.html)
+        except Exception:
+            continue
+        page_urls.extend(more_urls)
+        if len(page_urls) >= max_pages * 5:
+            break
+    return page_urls
+
+
+def _sitemap_candidates(urls: list[str], base_url: str, max_pages: int) -> list[dict]:
+    """Convierte URLs de un sitemap en candidatos de producto, priorizando
+    las que parecen paginas de producto (PRODUCT_HINTS), con tope max_pages."""
+    candidates: list[dict] = []
+    seen: set[str] = set()
+    for raw_url in urls:
+        absolute = _canonical_url(urljoin(base_url, raw_url))
+        if not _same_site(absolute, base_url) or absolute in seen:
+            continue
+        seen.add(absolute)
+        haystack = absolute.lower()
+        if any(hint in haystack for hint in NEGATIVE_HINTS):
+            continue
+        if not any(hint in haystack for hint in PRODUCT_HINTS):
+            continue
+        candidates.append(
+            {
+                "name": "Producto candidato",
+                "url": absolute,
+                "price": None,
+                "selector": "body",
+                "score": 6,
+                "source": "sitemap",
+            }
+        )
+        if len(candidates) >= max_pages:
+            break
+    return candidates
 
 
 def _title_for(soup: BeautifulSoup, fallback: str) -> str:
@@ -236,11 +363,19 @@ def discover_company(url: str, max_pages: int = 5, max_products: int = 6) -> dic
     products: list[dict] = []
 
     try:
-        home_page = _fetch_page(url)
+        home_page = _fetch_with_courtesy(url)
         pages_processed += 1
         soup = BeautifulSoup(home_page.html, "html.parser")
         products.extend(_products_from_json_ld(soup, home_page.url))
-        products.extend(_candidate_links(soup, home_page.url))
+
+        sitemap_urls = _fetch_sitemap_urls(home_page.url, max_pages)
+        sitemap_products = _sitemap_candidates(sitemap_urls, home_page.url, max_pages)
+        if sitemap_products:
+            products.extend(sitemap_products)
+        else:
+            # Sin sitemap utilizable (no existe, fallo, o sin URLs de
+            # producto): fallback al flujo actual de links de la home.
+            products.extend(_candidate_links(soup, home_page.url))
     except (UnsafeURLError, requests.RequestException, ValueError) as exc:
         error = str(exc)
         log.warning("Discovery failed for %s: %s", url, exc)
@@ -260,7 +395,7 @@ def discover_company(url: str, max_pages: int = 5, max_products: int = 6) -> dic
             sampled.append(product)
             continue
         try:
-            page = _fetch_page(product["url"])
+            page = _fetch_with_courtesy(product["url"])
             pages_processed += 1
             product_soup = BeautifulSoup(page.html, "html.parser")
             product["name"] = _title_for(product_soup, product["name"])
