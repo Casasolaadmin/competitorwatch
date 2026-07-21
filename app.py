@@ -9,6 +9,7 @@ Planes con suscripción vía Mercado Pago; límites por plan validados en backen
 import logging
 import os
 import time
+import json
 from datetime import datetime
 from urllib.parse import urlparse
 
@@ -22,6 +23,7 @@ import config
 import plan_limits
 import billing
 from accounts import normalize_email
+from discovery import discover_company
 from scraper import fetch_value
 from scheduler import start_scheduler
 from db import get_db, close_db, init_db
@@ -78,6 +80,11 @@ def _run_analysis(db, user_id, product):
     return value
 
 
+def _company_name_from_url(url: str) -> str:
+    host = urlparse(url).netloc.replace("www.", "")
+    return host.split(":")[0] or "Competidor"
+
+
 @app.route("/")
 def home():
     return render_template(
@@ -94,6 +101,13 @@ def signup():
         email = request.form["email"].strip().lower()
         password = request.form["password"]
         db = get_db()
+
+        if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+            flash("Ingresá un email válido.")
+            return redirect(url_for("signup"))
+        if len(password) < 8:
+            flash("La contraseña tiene que tener al menos 8 caracteres.")
+            return redirect(url_for("signup"))
 
         # Unicidad por email exacto...
         if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
@@ -160,6 +174,11 @@ def dashboard():
     ).fetchall()
     data = []
     for c in competitors:
+        report = db.execute(
+            "SELECT * FROM competitor_reports WHERE competitor_id = ? AND user_id = ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (c["id"], user["id"]),
+        ).fetchone()
         products = db.execute(
             "SELECT * FROM products WHERE competitor_id = ? AND user_id = ? ORDER BY created_at DESC",
             (c["id"], user["id"]),
@@ -171,7 +190,14 @@ def dashboard():
                 (p["id"],),
             ).fetchall()
             prod_rows.append({"product": p, "snapshots": snaps})
-        data.append({"competitor": c, "products": prod_rows})
+        report_data = None
+        if report:
+            report_data = {
+                **report,
+                "products": json.loads(report["products_json"]),
+                "weaknesses": json.loads(report["weaknesses_json"]),
+            }
+        data.append({"competitor": c, "products": prod_rows, "report": report_data})
 
     return render_template(
         "dashboard.html",
@@ -181,6 +207,117 @@ def dashboard():
         competitors=competitors,
         purchasable=config.purchasable_plans(),
     )
+
+
+@app.route("/competitors/discover", methods=["POST"])
+@limiter.limit("6 per hour")
+def discover_competitor():
+    user = current_user()
+    if not user:
+        return redirect(url_for("login"))
+    db = get_db()
+    url = request.form["url"].strip()
+    name = request.form.get("name", "").strip()
+    if not _is_http_url(url):
+        flash("La URL tiene que empezar con http:// o https://")
+        return redirect(url_for("dashboard"))
+
+    ok, reason = plan_limits.can_add_competitor(db, user)
+    if not ok:
+        flash(reason)
+        return redirect(url_for("dashboard"))
+
+    left = plan_limits.scrapes_left(db, user)
+    if left == 0:
+        flash("No te quedan scrapeos disponibles en tu plan.")
+        return redirect(url_for("dashboard"))
+    max_pages = config.DISCOVERY_MAX_PAGES if left is None else min(config.DISCOVERY_MAX_PAGES, left)
+
+    report = discover_company(
+        url,
+        max_pages=max_pages,
+        max_products=config.DISCOVERY_MAX_PRODUCTS,
+    )
+    pages_processed = report["pages_processed"]
+    if pages_processed == 0:
+        flash("No pudimos leer esa URL. No se consumió cupo ni se guardó el competidor.")
+        return redirect(url_for("dashboard"))
+
+    db.execute(
+        "INSERT INTO competitors (user_id, name, url, created_at) VALUES (?, ?, ?, ?)",
+        (
+            user["id"],
+            name or report["company_name"] or _company_name_from_url(url),
+            report["final_url"],
+            datetime.now().isoformat(),
+        ),
+    )
+    db.commit()
+    competitor = db.execute(
+        "SELECT * FROM competitors WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+        (user["id"],),
+    ).fetchone()
+
+    saved_products = []
+    for product in report["products"]:
+        ok, _ = plan_limits.can_add_product(db, user)
+        if not ok:
+            break
+        db.execute(
+            "INSERT INTO products (user_id, competitor_id, name, url, selector, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                user["id"],
+                competitor["id"],
+                product["name"],
+                product["url"],
+                product.get("selector") if product.get("selector") != "body" else "[itemprop='price']",
+                datetime.now().isoformat(),
+            ),
+        )
+        db.commit()
+        saved = db.execute(
+            "SELECT * FROM products WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+            (user["id"],),
+        ).fetchone()
+        if product.get("price"):
+            db.execute(
+                "INSERT INTO snapshots (product_id, value, checked_at) VALUES (?, ?, ?)",
+                (saved["id"], product["price"], datetime.now().isoformat()),
+            )
+            db.commit()
+        saved_products.append(product)
+
+    db.execute(
+        "INSERT INTO competitor_reports "
+        "(user_id, competitor_id, products_json, weaknesses_json, pages_processed, duration_ms, had_error, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            user["id"],
+            competitor["id"],
+            json.dumps(saved_products, ensure_ascii=False),
+            json.dumps(report["weaknesses"], ensure_ascii=False),
+            pages_processed,
+            report["duration_ms"],
+            1 if report["had_error"] else 0,
+            datetime.now().isoformat(),
+        ),
+    )
+    db.commit()
+    plan_limits.record_usage(
+        db,
+        user_id=user["id"],
+        event_type="analysis",
+        pages_processed=pages_processed,
+        duration_ms=report["duration_ms"],
+        had_error=report["had_error"],
+        estimated_cost_usd=config.COST_PER_ANALYSIS_USD * pages_processed,
+    )
+    if saved_products:
+        flash(f"Analisis listo: encontramos {len(saved_products)} producto(s) candidato(s).")
+    else:
+        flash("Analisis listo, pero no encontramos productos claros en el HTML publico.")
+    return redirect(url_for("dashboard"))
 
 
 @app.route("/competitors/add", methods=["POST"])
@@ -223,6 +360,10 @@ def delete_competitor(competitor_id):
     ).fetchall()
     for p in products:
         db.execute("DELETE FROM snapshots WHERE product_id = ?", (p["id"],))
+    db.execute(
+        "DELETE FROM competitor_reports WHERE competitor_id = ? AND user_id = ?",
+        (competitor_id, user["id"]),
+    )
     db.execute(
         "DELETE FROM products WHERE competitor_id = ? AND user_id = ?",
         (competitor_id, user["id"]),
@@ -322,7 +463,7 @@ def admin_backup():
     if not config.ADMIN_TOKEN or token != config.ADMIN_TOKEN:
         return {"error": "unauthorized"}, 403
     db = get_db()
-    tables = ["users", "competitors", "products", "snapshots", "usage_events"]
+    tables = ["users", "competitors", "products", "snapshots", "usage_events", "competitor_reports"]
     dump = {}
     counts = {}
     for t in tables:
@@ -332,7 +473,7 @@ def admin_backup():
     return {"generated_at": datetime.now().isoformat(), "counts": counts, **dump}
 
 
-@app.route("/subscribe/<plan>")
+@app.route("/subscribe/<plan>", methods=["POST"])
 def subscribe(plan):
     user = current_user()
     if not user:
@@ -340,6 +481,9 @@ def subscribe(plan):
     # Solo se puede suscribir a planes comprables (los futuros están bloqueados).
     if plan not in config.purchasable_plans():
         flash("Ese plan no está disponible todavía.")
+        return redirect(url_for("dashboard"))
+    if user["mp_preapproval_id"]:
+        flash("Ya tenés un pago iniciado. Esperá la confirmación de Mercado Pago o contactá soporte.")
         return redirect(url_for("dashboard"))
     try:
         sub = billing.create_subscription(

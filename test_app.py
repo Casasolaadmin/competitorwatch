@@ -82,6 +82,13 @@ def test_signup_starts_on_free_plan(ctx):
     assert backup(c)["users"][0]["plan"] == "free"
 
 
+def test_signup_rejects_empty_credentials(ctx):
+    c, _, _ = ctx
+    resp = signup(c, "", password="")
+    assert resp.status_code == 302
+    assert backup(c)["counts"]["users"] == 0
+
+
 # ---------- límite de análisis gratuitos ----------
 
 def test_free_plan_blocks_after_three_analyses(ctx):
@@ -131,7 +138,7 @@ def test_starter_plan_allows_more_than_free(ctx):
     assert backup(c)["counts"]["competitors"] == 3
 
 
-def test_starter_plan_has_no_analysis_cap(ctx):
+def test_starter_plan_allows_up_to_fifty_scrapes(ctx):
     c, _, db = ctx
     signup(c, "sa@test.com")
     set_plan(db, "starter")
@@ -139,9 +146,49 @@ def test_starter_plan_has_no_analysis_cap(ctx):
     cid = first_competitor_id(c)
     add_product(c, cid)
     pid = backup(c)["products"][0]["id"]
-    for _ in range(6):
+    for _ in range(51):
         c.post(f"/products/{pid}/analyze")
-    assert backup(c)["counts"]["snapshots"] == 6
+    assert backup(c)["counts"]["snapshots"] == 50
+
+
+def test_company_discovery_creates_report_products_and_usage(ctx, monkeypatch):
+    c, app_module, _ = ctx
+    signup(c, "discover@test.com")
+    monkeypatch.setattr(
+        app_module,
+        "discover_company",
+        lambda url, max_pages, max_products: {
+            "company_name": "Demo Shop",
+            "final_url": "https://example.com",
+            "products": [
+                {
+                    "name": "Producto Estrella",
+                    "url": "https://example.com/producto",
+                    "price": "$100",
+                    "selector": "[itemprop='price']",
+                    "score": 10,
+                    "source": "schema",
+                }
+            ],
+            "weaknesses": ["No se detecto meta description clara en la home."],
+            "pages_processed": 3,
+            "duration_ms": 120,
+            "had_error": False,
+            "error": None,
+        },
+    )
+    resp = c.post("/competitors/discover", data={"url": "https://example.com"})
+    assert resp.status_code == 302
+    data = backup(c)
+    assert data["counts"]["competitors"] == 1
+    assert data["counts"]["products"] == 1
+    assert data["counts"]["snapshots"] == 1
+    assert data["counts"]["usage_events"] == 1
+    assert data["counts"]["competitor_reports"] == 1
+    assert data["usage_events"][0]["pages_processed"] == 3
+    dash = c.get("/dashboard").get_data(as_text=True)
+    assert "Producto Estrella" in dash
+    assert "Debilidades y oportunidades" in dash
 
 
 # ---------- suscripción: activación y cancelación ----------
@@ -173,7 +220,7 @@ def test_webhook_cancelled_reverts_to_free(ctx, monkeypatch):
 def test_cannot_subscribe_to_inactive_plan(ctx):
     c, _, _ = ctx
     signup(c, "future@test.com")
-    resp = c.get("/subscribe/pro")  # 'pro' no es purchasable todavía
+    resp = c.post("/subscribe/pro")  # 'pro' no es purchasable todavía
     assert resp.status_code == 302
     assert "/dashboard" in resp.headers["Location"]
 
@@ -181,9 +228,30 @@ def test_cannot_subscribe_to_inactive_plan(ctx):
 def test_test_credentials_disable_starter_checkout(ctx):
     c, _, _ = ctx
     signup(c, "test-checkout@test.com")
-    resp = c.get("/subscribe/starter")
+    resp = c.post("/subscribe/starter")
     assert resp.status_code == 302
     assert "/dashboard" in resp.headers["Location"]
+
+
+def test_subscribe_does_not_create_duplicate_preapproval(ctx, monkeypatch):
+    c, app_module, db = ctx
+    monkeypatch.setenv("MP_PAYMENTS_ENABLED", "true")
+    monkeypatch.setenv("MP_ACCESS_TOKEN", "APP_USR-prod")
+    importlib.reload(app_module.config)
+    signup(c, "dup-pay@test.com")
+    calls = []
+
+    def fake_create_subscription(plan, user_email, external_reference):
+        calls.append((plan, user_email, external_reference))
+        return {"id": f"PRE-{len(calls)}", "init_point": "https://mp.test/checkout"}
+
+    monkeypatch.setattr(app_module.billing, "create_subscription", fake_create_subscription)
+    first = c.post("/subscribe/starter")
+    second = c.post("/subscribe/starter")
+    assert first.status_code == 302
+    assert second.status_code == 302
+    assert len(calls) == 1
+    assert backup(c)["users"][0]["mp_preapproval_id"] == "PRE-1"
 
 
 # ---------- evasión de límites ----------
@@ -235,6 +303,22 @@ def test_product_rejects_non_http_url(ctx):
     cid = first_competitor_id(c)
     add_product(c, cid, url="data:text/html,<script>1</script>")
     assert backup(c)["counts"]["products"] == 0
+
+
+def test_invalid_css_selector_does_not_500(monkeypatch):
+    import scraper
+
+    class Response:
+        is_redirect = False
+        is_permanent_redirect = False
+        text = "<html><body><span class='price'>$100</span></body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(scraper, "_assert_public_url", lambda url: None)
+    monkeypatch.setattr(scraper.requests, "get", lambda *args, **kwargs: Response())
+    assert scraper.fetch_value("https://example.com", "[") is None
 
 
 # ---------- seguridad heredada ----------
