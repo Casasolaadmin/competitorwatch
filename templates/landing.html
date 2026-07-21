@@ -13,12 +13,13 @@
 
 <div class="plans">
   {% for key, plan in plans.items() %}
-    <div class="plan">
+    <div class="plan{% if key == 'starter' %} featured{% endif %}">
+      {% if key == 'starter' %}<span class="plan-badge">Más elegido</span>{% endif %}
       <h3>{{ plan.name }}</h3>
       <div class="price">
         {% if plan.price_usd == 0 %}Gratis{% else %}${{ plan.price_usd }}<span class="muted">/mes</span>{% endif %}
       </div>
-      <ul class="muted" style="text-align:left; padding-left:1.1rem; line-height:1.7;">
+      <ul class="feature-list">
         <li>{{ plan.max_competitors }} competidor(es)</li>
         <li>{{ plan.max_products }} producto(s)</li>
         {% if plan.max_analyses_total %}

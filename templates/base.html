@@ -6,48 +6,80 @@
   <title>{% block title %}CompetitorWatch{% endblock %}</title>
   <style>
     :root {
-      --bg: #0b0f14; --panel: #121821; --text: #e8edf2; --muted: #8a99a8;
-      --accent: #4f8cff; --border: #23303f;
+      --bg: #0a0d13; --panel: #131a24; --panel2: #161e2b;
+      --text: #eef2f7; --muted: #8a99a8;
+      --accent: #4f8cff; --accent2: #7c5cff; --border: #23303f;
+      --good: #34d399;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; font-family: -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg); color: var(--text);
+      margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 500px at 50% -10%, rgba(79,140,255,0.16), transparent 60%),
+        var(--bg);
+      color: var(--text); line-height: 1.5;
     }
     header {
       display: flex; justify-content: space-between; align-items: center;
       padding: 1rem 2rem; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(10,13,19,0.75); backdrop-filter: blur(10px);
     }
-    header a { color: var(--text); text-decoration: none; font-weight: 600; }
-    nav a { color: var(--muted); margin-left: 1.5rem; text-decoration: none; }
+    header a { color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; }
+    nav a { color: var(--muted); margin-left: 1.5rem; text-decoration: none; font-weight: 500; transition: color 0.15s; }
     nav a:hover { color: var(--accent); }
-    main { max-width: 960px; margin: 0 auto; padding: 2rem; }
+    main { max-width: 980px; margin: 0 auto; padding: 2rem; }
     .card {
       background: var(--panel); border: 1px solid var(--border);
-      border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem;
+      border-radius: 14px; padding: 1.5rem; margin-bottom: 1rem;
     }
     input, button {
-      font-size: 1rem; padding: 0.6rem 0.8rem; border-radius: 8px;
+      font-size: 1rem; padding: 0.65rem 0.9rem; border-radius: 9px;
       border: 1px solid var(--border); background: #0e141c; color: var(--text);
+      font-family: inherit; transition: border-color 0.15s;
     }
+    input:focus { outline: none; border-color: var(--accent); }
     button {
-      background: var(--accent); color: white; border: none; cursor: pointer;
-      font-weight: 600;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: white; border: none; cursor: pointer; font-weight: 700;
+      box-shadow: 0 4px 14px rgba(79,140,255,0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s;
     }
-    button:hover { opacity: 0.9; }
-    .btn-danger { background: #d64545; }
+    button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79,140,255,0.35); }
+    button:active { transform: translateY(0); }
+    .btn-danger { background: #d64545; box-shadow: none; }
     form { display: flex; flex-direction: column; gap: 0.7rem; max-width: 420px; }
     .row { display: flex; gap: 0.5rem; }
     .muted { color: var(--muted); font-size: 0.9rem; }
-    .flash { background: #3a2a12; border: 1px solid #d68a3a; padding: 0.7rem 1rem; border-radius: 8px; margin-bottom: 1rem; }
+    .flash { background: #3a2a12; border: 1px solid #d68a3a; padding: 0.7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
     table { width: 100%; border-collapse: collapse; }
-    td, th { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); }
-    .hero { text-align: center; padding: 4rem 1rem; }
-    .hero h1 { font-size: 2.4rem; margin-bottom: 0.5rem; }
-    .plans { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-    .plan { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; width: 220px; }
-    .plan h3 { margin-top: 0; }
-    .price { font-size: 1.8rem; font-weight: 700; }
+    td, th { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+    .hero { text-align: center; padding: 4.5rem 1rem 3.5rem; }
+    .hero h1 {
+      font-size: 2.9rem; margin-bottom: 0.7rem; letter-spacing: -0.03em; font-weight: 800;
+      background: linear-gradient(135deg, #fff, #a9c3ff);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p { max-width: 560px; margin: 0 auto; }
+    .plans { display: flex; gap: 1.1rem; justify-content: center; flex-wrap: wrap; padding-top: 1rem; }
+    .plan {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 1.6rem; width: 230px; text-align: left; position: relative;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .plan:hover { transform: translateY(-3px); border-color: #34415a; }
+    .plan.featured { border-color: var(--accent); background: var(--panel2); box-shadow: 0 8px 30px rgba(79,140,255,0.15); }
+    .plan-badge {
+      position: absolute; top: -0.7rem; left: 1.2rem; background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: white; font-size: 0.7rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 999px;
+      letter-spacing: 0.02em; box-shadow: 0 4px 10px rgba(79,140,255,0.35);
+    }
+    .plan h3 { margin-top: 0; font-size: 1.05rem; }
+    .price { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; }
+    .feature-list { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .feature-list li { padding-left: 1.4rem; position: relative; color: var(--muted); font-size: 0.9rem; }
+    .feature-list li::before { content: "✓"; position: absolute; left: 0; color: var(--good); font-weight: 700; }
+    .plan button { width: 100%; }
   </style>
 </head>
 <body>
