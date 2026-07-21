@@ -44,7 +44,7 @@ def create_subscription(plan: str, user_email: str, external_reference: str) -> 
         "auto_recurring": {
             "frequency": 1,
             "frequency_type": "months",
-            "transaction_amount": float(plan_cfg["price_usd"]),
+            "transaction_amount": config.plan_charge_amount(plan),
             "currency_id": config.MP_CURRENCY,
         },
         "status": "pending",

@@ -449,3 +449,27 @@ def test_users_isolated(ctx):
     signup(c, "bob@test.com")
     dash = c.get("/dashboard").get_data(as_text=True)
     assert "Solo de Alice" not in dash
+
+
+# ---------- moneda de cobro (USD vs ARS) ----------
+
+def test_plan_charge_amount_currency_selection(monkeypatch):
+    import importlib
+    import config
+
+    # ARS con precio en pesos definido: usa ese monto.
+    monkeypatch.setenv("MP_CURRENCY", "ARS")
+    monkeypatch.setenv("MP_STARTER_PRICE_ARS", "12500")
+    importlib.reload(config)
+    assert config.plan_charge_amount("starter") == 12500.0
+
+    # ARS sin precio en pesos: corta con error claro (no cobra 9 pesos).
+    monkeypatch.delenv("MP_STARTER_PRICE_ARS")
+    importlib.reload(config)
+    with pytest.raises(RuntimeError):
+        config.plan_charge_amount("starter")
+
+    # Default USD: usa el price_usd del plan.
+    monkeypatch.undo()
+    importlib.reload(config)
+    assert config.plan_charge_amount("starter") == 9.0

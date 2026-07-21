@@ -57,6 +57,29 @@ if _payments_requested and _token_is_test_or_missing:
 # (MP no convierte USD->ARS solo). Ver README, sección "Moneda".
 MP_CURRENCY = os.getenv("MP_CURRENCY", "USD")
 
+# Precio en pesos para cobrar Starter con una cuenta de MP Argentina.
+# Obligatorio si MP_CURRENCY=ARS: MP no convierte USD->ARS, así que el monto
+# en pesos se fija acá (ajustable sin deploy, solo cambiando la variable).
+MP_STARTER_PRICE_ARS = float(os.getenv("MP_STARTER_PRICE_ARS", "0") or "0")
+
+
+def plan_charge_amount(plan_key: str) -> float:
+    """Monto que se le pasa a Mercado Pago (en MP_CURRENCY) para un plan.
+
+    Con USD usa el price_usd del plan. Con ARS exige el precio en pesos
+    definido por variable de entorno; si falta, corta con error claro en vez
+    de cobrar 9 pesos por accidente."""
+    plan = PLANS[plan_key]
+    if MP_CURRENCY.strip().upper() == "ARS":
+        amount = {"starter": MP_STARTER_PRICE_ARS}.get(plan_key, 0.0)
+        if amount <= 0:
+            raise RuntimeError(
+                "MP_CURRENCY=ARS requiere setear MP_STARTER_PRICE_ARS "
+                "(monto mensual en pesos) para poder cobrar."
+            )
+        return amount
+    return float(plan["price_usd"])
+
 # --- Planes, precios y límites (FUENTE ÚNICA) ---
 # Todos los límites del producto se leen de acá. No repetir números sueltos
 # en el resto del código: si un límite cambia, cambia solo en este diccionario.
