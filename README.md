@@ -19,14 +19,17 @@ Definidos **solo** en `config.PLANS` (fuente única, no hay números repetidos):
 | Plan | Precio | Competidores | Productos | Análisis | Auto-update | PDF/mes | Activo |
 |---|---|---|---|---|---|---|---|
 | Gratis | $0 | 1 | 3 | 3 (total) | no | 0 | sí |
-| Starter | $9/mes | 5 | 25 | sin tope | diario | 4 | sí |
+| Starter | USD 9/mes | 5 | 25 | sin tope | diario | 4 | condicional |
 | Growth | $29/mes | 15 | 100 | sin tope | diario | 15 | **no** (futuro) |
 | Pro | $49/mes | 40 | 300 | sin tope | diario | 50 | **no** (futuro) |
 
 Los límites se validan en **backend** (`plan_limits.py`), no solo en la UI.
-Growth y Pro tienen `purchasable: False` — `/subscribe` los rechaza hasta que
-se activen. La generación de PDF está deshabilitada (botón "próximamente"),
-pero el cupo mensual ya se cuenta.
+Starter solo queda comprable con `MP_PAYMENTS_ENABLED=true` y una credencial
+que no sea TEST; `/subscribe` falla cerrado en cualquier otro caso. Growth y
+Pro tienen `purchasable: False`. La generación de PDF está deshabilitada
+(botón "próximamente"), pero el cupo mensual ya se cuenta.
+Los webhooks de suscripciones pagas ya existentes se siguen acreditando aunque
+se apague el gate de nuevos checkouts, para no cobrar y dejar al usuario en Gratis.
 
 ## Arquitectura
 
@@ -71,6 +74,7 @@ sobreviven un reinicio — normal en dev, **nunca aceptable en producción**).
 | `DATABASE_URL` | Sí (prod) | Conexión Postgres. Railway la inyecta al referenciar `${{Postgres.DATABASE_URL}}`. |
 | `BASE_URL` | Sí (prod) | URL pública de la app (usada en el `back_url` de Mercado Pago). |
 | `MP_ACCESS_TOKEN` | Sí (prod) | Access Token de Mercado Pago (test o producción). |
+| `MP_PAYMENTS_ENABLED` | Sí para cobrar | `true` habilita Starter solo si el token no es TEST. Default `false`. |
 | `MP_CURRENCY` | No | Moneda de cobro en MP. Default `USD`. Ver sección "Moneda". |
 | `ADMIN_TOKEN` | Sí (prod) | Protege `/admin/backup`. Vacío = endpoint desactivado. |
 | `COST_PER_ANALYSIS_USD` | No | Costo estimado por análisis, para métricas. Default `0.0002`. |
